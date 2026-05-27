@@ -165,6 +165,29 @@ export default function ClickableCategory({ children, onCategoryClick }) {
         }
       }
     });
+
+    const genericCategories = [
+      {
+        id: 'generic-beaches',
+        category: 'Beaches',
+        translated_name: 'Beaches',
+        translations: { it: 'Spiagge', en: 'Beaches', fr: 'Plages', es: 'Playas', de: 'Strände' }
+      },
+      {
+        id: 'generic-historic-sites',
+        category: 'Historic sites',
+        translated_name: 'Historic sites',
+        translations: { it: 'Siti storici', en: 'Historic sites', fr: 'Sites historiques', es: 'Sitios históricos', de: 'Historische Stätten' }
+      }
+    ];
+
+    genericCategories.forEach(item => {
+      if (item.category) mapCommaTerms(item.category, item);
+      if (item.translated_name) mapCommaTerms(item.translated_name, item);
+      if (item.translations) {
+        Object.values(item.translations).forEach(t => mapCommaTerms(t, item));
+      }
+    });
     
     // Ordina i termini per lunghezza decrescente per dare priorità ai termini più lunghi
     const sortedTermsList = Array.from(terms).sort((a, b) => b.length - a.length);
@@ -295,9 +318,9 @@ export default function ClickableCategory({ children, onCategoryClick }) {
   const highlight = (text) => {
     if (!text || typeof text !== 'string') return [];
     
-    // 1) Cerca i marker di OpenAI: {parola chiave}
+    // 1) Cerca i marker: {keyword} oppure _keyword_
     const parts = [];
-    const regex = /\{([^}]+)\}/g;
+    const regex = /(\{([^}]+)\}|_([^_]+)_)/g;
     let lastIndex = 0;
     let match;
     let foundOpenAIMarkers = false;
@@ -310,7 +333,7 @@ export default function ClickableCategory({ children, onCategoryClick }) {
       }
 
       // Parola chiave evidenziata
-      const keyword = match[1];
+      const keyword = (match[2] || match[3] || '').trim();
       parts.push({ 
         type: 'category', 
         content: keyword, 

@@ -38,8 +38,7 @@ export default function ChatMessages({
     return <ActivityCard {...data} language_code={currentLang} onCategoryClick={onCategoryClick} />;
   };
 
-  // Filtra i messaggi per nascondere il primo messaggio dell'utente (istruzioni)
-  const visibleMessages = messages.length > 0 ? messages.slice(1) : [];
+  const visibleMessages = messages.filter(m => !m?.hidden);
 
   return (
     <div className="absolute inset-0 overflow-y-auto px-4 py-6 space-y-4" role="list" aria-live="polite">

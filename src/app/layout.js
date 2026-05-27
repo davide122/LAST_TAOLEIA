@@ -13,10 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata = {
+  metadataBase: new URL("https://taoleia.com"),
   title: "Taoleia - La tua guida turistica AI",
   description: "Scopri luoghi, attività e cultura con la tua guida turistica AI personale",
-  viewport: "width=device-width, initial-scale=1, maximum-scale=5",
-  themeColor: "#E3742E",
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
@@ -76,12 +75,17 @@ export const metadata = {
   }
 };
 
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 5,
+  themeColor: "#E3742E"
+};
+
 export default function RootLayout({ children }) {
   return (
     <html lang="it">
       <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=5" />
-        <meta name="theme-color" content="#E3742E" />
         <link rel="manifest" href="/manifest.json" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
         <meta name="apple-mobile-web-app-capable" content="yes" />

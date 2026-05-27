@@ -66,6 +66,7 @@ const EXPRESSION_MAP = {
 export default function VideoPlayer({ 
   videoUrl, 
   isPlaying,
+  audioRef,
   onPlaybackChange, 
   className,
   isMuted = true,
@@ -80,6 +81,10 @@ export default function VideoPlayer({
   const audioContextRef = useRef(null);
   const analyserRef = useRef(null);
   const animationFrameRef = useRef(null);
+  const mediaSourceRef = useRef(null);
+  const connectedAudioElRef = useRef(null);
+  const silenceSinceMsRef = useRef(null);
+  const smoothedEnergyRef = useRef(0);
 
   // Inizializzazione dell'analizzatore audio
   const initAudioAnalysis = () => {
@@ -147,6 +152,104 @@ export default function VideoPlayer({
       video.pause();
     }
   }, [isPlaying]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const audioEl = audioRef?.current;
+    if (!isPlaying || !audioEl) {
+      if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+        animationFrameRef.current = null;
+      }
+      silenceSinceMsRef.current = null;
+      smoothedEnergyRef.current = 0;
+      if (!video.paused) video.pause();
+      return;
+    }
+
+    try {
+      initAudioAnalysis();
+
+      const audioContext = audioContextRef.current;
+      const analyser = analyserRef.current;
+      if (!audioContext || !analyser) return;
+
+      analyser.fftSize = 512;
+      analyser.smoothingTimeConstant = 0.75;
+
+      if (connectedAudioElRef.current !== audioEl) {
+        if (mediaSourceRef.current) {
+          try { mediaSourceRef.current.disconnect(); } catch (e) {}
+        }
+        const source = audioContext.createMediaElementSource(audioEl);
+        source.connect(analyser);
+        analyser.connect(audioContext.destination);
+        mediaSourceRef.current = source;
+        connectedAudioElRef.current = audioEl;
+      }
+
+      if (audioContext.state === 'suspended') {
+        audioContext.resume().catch(() => {});
+      }
+
+      const timeData = new Uint8Array(analyser.fftSize);
+
+      const loop = () => {
+        const now = performance.now();
+        const currentVideo = videoRef.current;
+        const currentAnalyser = analyserRef.current;
+        if (!currentVideo || !currentAnalyser || !isPlaying) return;
+
+        currentAnalyser.getByteTimeDomainData(timeData);
+        let sumSquares = 0;
+        for (let i = 0; i < timeData.length; i++) {
+          const v = (timeData[i] - 128) / 128;
+          sumSquares += v * v;
+        }
+        const rms = Math.sqrt(sumSquares / timeData.length);
+
+        const prev = smoothedEnergyRef.current;
+        const smooth = prev * 0.86 + rms * 0.14;
+        smoothedEnergyRef.current = smooth;
+
+        const threshold = 0.03;
+        const active = smooth > threshold;
+
+        if (active) {
+          silenceSinceMsRef.current = null;
+          const targetRate = Math.min(1.35, Math.max(0.85, 0.85 + smooth * 2.2));
+          if (Math.abs(currentVideo.playbackRate - targetRate) > 0.02) {
+            currentVideo.playbackRate = targetRate;
+          }
+          if (currentVideo.paused) {
+            currentVideo.play().catch(() => {});
+          }
+        } else {
+          if (silenceSinceMsRef.current === null) {
+            silenceSinceMsRef.current = now;
+          }
+          if (now - silenceSinceMsRef.current > 160) {
+            currentVideo.playbackRate = 1;
+            if (!currentVideo.paused) currentVideo.pause();
+          }
+        }
+
+        animationFrameRef.current = requestAnimationFrame(loop);
+      };
+
+      if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+      animationFrameRef.current = requestAnimationFrame(loop);
+    } catch (e) {}
+
+    return () => {
+      if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+        animationFrameRef.current = null;
+      }
+    };
+  }, [audioRef, isPlaying]);
 
   // Gestione del loop del video
   useEffect(() => {

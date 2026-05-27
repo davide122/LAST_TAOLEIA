@@ -32,7 +32,6 @@ import LanguageModal from './components/LanguageModal';
 // Nuovi componenti per migliorare l'UX
 import CategoryMenu from './components/CategoryMenu';
 import WelcomeGuide from './components/WelcomeGuide';
-import FeatureIntroduction from './components/FeatureIntroduction';
 
 export default function TaoleiaChat() {
   // --- STATE & REF ---
@@ -183,32 +182,21 @@ export default function TaoleiaChat() {
           // Ferma qualsiasi audio in riproduzione prima di iniziare
           stopCurrentAudio();
           
-          // Aggiungi il messaggio di benvenuto all'UI come messaggio utente
-          setMessages(m => [...m, { role: 'user', content: welcomeMessage }]);
-          
-          // Log del messaggio dell'utente
-          if (conversationId) {
-            await logMessage('user', welcomeMessage, {
-              timestamp: new Date().toISOString(),
-              language: storedLanguage
-            });
-          }
+          // Placeholder del messaggio dell'assistente con l'indicatore di caricamento
+          setMessages(m => [...m, { role: 'assistant', content: '', isLoading: true }]);
 
-          // Invia il messaggio all'assistente con la lingua corretta
+          // Invia un trigger di avvio all'assistente con la lingua corretta
           const res = await fetch('/api/taoleia-agent-stream', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
               'x-selected-language': storedLanguage
             },
-            body: JSON.stringify({ message: welcomeMessage, threadId })
+            body: JSON.stringify({ message: 'start', threadId })
           });
           
           const newTid = res.headers.get('X-Thread-Id');
           if (newTid) setThreadId(newTid);
-          
-          // Aggiungi il placeholder del messaggio dell'assistente con l'indicatore di caricamento
-          setMessages(m => [...m, { role: 'assistant', content: '', isLoading: true }]);
 
           // Processa la risposta dell'assistente
           const reader = res.body.getReader();
@@ -229,6 +217,10 @@ export default function TaoleiaChat() {
               let obj;
               try { obj = JSON.parse(data); }
               catch { continue; }
+              if (obj.type === 'meta' && obj.threadId) {
+                setThreadId(obj.threadId);
+                continue;
+              }
               if (obj.type === 'tool_call_result') {
                 setMessages(m => [...m, { role:'tool', data:obj.data }]);
                 continue;
@@ -554,6 +546,14 @@ export default function TaoleiaChat() {
   };
   
 
+  const retryTextByLang = {
+    it: 'Mi dispiace, c’è stato un problema. Riprova.',
+    en: 'Sorry, something went wrong. Please try again.',
+    fr: 'Désolé, un problème est survenu. Réessaie.',
+    es: 'Lo siento, ocurrió un problema. Vuelve a intentarlo.',
+    de: 'Entschuldigung, es ist ein Problem aufgetreten. Bitte versuche es erneut.'
+  };
+
   
   const sendMessage = async (text = input) => {
     if (!text.trim()) return;
@@ -613,7 +613,12 @@ export default function TaoleiaChat() {
         body: JSON.stringify({ message: text, threadId })
       });
 
-      if (!response.ok) throw new Error('Network response was not ok');
+      if (!response.ok) {
+        throw new Error(`Network response was not ok (${response.status})`);
+      }
+
+      const newTid = response.headers.get('X-Thread-Id');
+      if (newTid) setThreadId(newTid);
 
       const reader = response.body.getReader();
       const dec = new TextDecoder();
@@ -637,6 +642,10 @@ export default function TaoleiaChat() {
           let obj;
           try { obj = JSON.parse(data); }
           catch { continue; }
+          if (obj.type === 'meta' && obj.threadId) {
+            setThreadId(obj.threadId);
+            continue;
+          }
           if (obj.type === 'tool_call_result') {
             setMessages(m => [...m, { role: 'tool', data: obj.data }]);
             
@@ -681,6 +690,11 @@ export default function TaoleiaChat() {
         }
       }
 
+      const retryText = retryTextByLang[currentLanguage] || retryTextByLang.it;
+      if (!full || !full.trim()) {
+        full = retryText;
+      }
+
       // Aggiorna il messaggio finale e riproduci l'audio
       setMessages(m => {
         const c = [...m];
@@ -703,11 +717,24 @@ export default function TaoleiaChat() {
       stopCurrentAudio();
       
       // Riproduci l'audio della risposta usando il sistema centralizzato
-      await playAudio(full, currentLanguage);
+      if (full && full.trim()) {
+        await playAudio(full, currentLanguage);
+      }
 
     } catch (error) {
       console.error('Error:', error);
-      setMessages(prev => [...prev, { role: 'assistant', content: 'Mi dispiace, si è verificato un errore.' }]);
+      const retryText = retryTextByLang[currentLanguage] || retryTextByLang.it;
+      setMessages(prev => {
+        const c = [...prev];
+        const last = c[c.length - 1];
+        if (last && last.role === 'assistant' && last.isLoading) {
+          last.content = retryText;
+          last.isLoading = false;
+          return c;
+        }
+        c.push({ role: 'assistant', content: retryText });
+        return c;
+      });
       
       // Se l'errore è dovuto alla connessione, salva il messaggio nella coda offline
       if (error.message.includes('Failed to fetch') || error.message.includes('NetworkError')) {
@@ -792,19 +819,15 @@ export default function TaoleiaChat() {
              currentLanguage={currentLanguage}
            />
       
-      {/* Introduzione alle funzionalità */}
-      <FeatureIntroduction 
-        currentLanguage={currentLanguage} 
-      />
+      {/* Introduzione alle funzionalità rimossa su richiesta */}
       
-
-
       {/* Video con bordi arrotondati - dimensioni ridotte - nascosto quando il menu categorie è aperto */}
       {!showCategoryMenu && (
         <div className="absolute top-4 left-4 right-4 h-[30vh] z-50 overflow-hidden rounded-[2rem] shadow-2xl border border-white/20 bg-black/10 backdrop-blur-md">
           <VideoPlayer
             videoUrl="/parla.mp4"
             isPlaying={isPlaying && !showCategoryMenu}
+            audioRef={audioManagerRef}
             className="object-cover w-full h-80"
             isMuted={true}
           />

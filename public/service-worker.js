@@ -1,7 +1,7 @@
 // Nome della cache
-const CACHE_NAME = 'taoleia-cache-v2';
-const STATIC_CACHE = 'taoleia-static-v2';
-const DYNAMIC_CACHE = 'taoleia-dynamic-v2';
+const CACHE_NAME = 'taoleia-cache-v3';
+const STATIC_CACHE = 'taoleia-static-v3';
+const DYNAMIC_CACHE = 'taoleia-dynamic-v3';
 const OFFLINE_URL = '/offline.html';
 
 // Risorse da mettere in cache durante l'installazione
@@ -25,16 +25,7 @@ const STATIC_RESOURCES = [
 ];
 
 // Risorse che vogliamo precaricare ma che non sono critiche
-const PRECACHE_RESOURCES = [
-  '/images/icons/icon-72x72.png',
-  '/images/icons/icon-96x96.png',
-  '/images/icons/icon-128x128.png',
-  '/images/icons/icon-144x144.png',
-  '/images/icons/icon-152x152.png',
-  '/images/icons/icon-192x192.png',
-  '/images/icons/icon-384x384.png',
-  '/images/icons/icon-512x512.png'
-];
+const PRECACHE_RESOURCES = [];
 
 // Installazione del Service Worker
 self.addEventListener('install', (event) => {
