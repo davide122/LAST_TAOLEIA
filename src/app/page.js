@@ -72,6 +72,7 @@ export default function TaoleiaChat() {
   const [videoTtsText, setVideoTtsText] = useState('');
 
   const welcomeMessageSentRef = useRef(false);
+  const swRefreshingRef = useRef(false);
 
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
   const audioRef = useRef(null);
@@ -121,12 +122,30 @@ export default function TaoleiaChat() {
         .then((registration) => {
           console.log('Service Worker registrato con successo:', registration);
           setServiceWorkerRegistered(true);
+          try {
+            registration.update();
+          } catch (e) {}
         })
         .catch((error) => {
           console.error('Errore durante la registrazione del Service Worker:', error);
         });
     }
   }, [serviceWorkerRegistered]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
+
+    const onControllerChange = () => {
+      if (swRefreshingRef.current) return;
+      swRefreshingRef.current = true;
+      window.location.reload();
+    };
+
+    navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
+    return () => {
+      navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+    };
+  }, []);
   
   // --- EFFECT: Monitoraggio dello stato della connessione ---
   useEffect(() => {
