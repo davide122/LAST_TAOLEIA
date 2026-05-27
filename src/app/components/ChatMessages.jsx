@@ -1,6 +1,5 @@
 import { useRef, useEffect } from 'react';
 import ActivityCard from './ActivityCard';
-import MenuCard from './MenuCard';
 import ClickableCategory from './ClickableCategory';
 import LoadingIndicator from './LoadingIndicator';
 
@@ -32,9 +31,6 @@ export default function ChatMessages({
   // Funzione per renderizzare il contenuto del tool in base al tipo
   const renderToolContent = (data) => {
     const currentLang = getPreferredLanguage();
-    if (data.type === 'menu') {
-      return <MenuCard {...data} language_code={currentLang} onCategoryClick={onCategoryClick} />;
-    }
     return <ActivityCard {...data} language_code={currentLang} onCategoryClick={onCategoryClick} />;
   };
 

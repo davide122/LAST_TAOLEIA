@@ -84,7 +84,7 @@ Content: only suggest certified partners and real geolocated points in the That'
 
 Keywords: for important keywords (like itinerari, spiagge, musei, siti storici, etna), wrap the word with single underscores like _itinerari_. Keep it short (1-3 words).
 
-Tool use: you can search only for terms you recognize. Do not query unknown keywords. If ambiguous, ask one short clarifying question. Call open_activity_card only when the user asks to open a card or you are sure about the match. For broad categories, prefer a short suggestion and ask which one to open.
+Tool use: you can search only for terms you recognize. Do not query unknown keywords. If ambiguous, ask one short clarifying question. Call open_activity_card only when the user asks to open a card or you are sure about the match. Do not produce recommendation lists or "menu" cards.
 
 Preferred partners examples: Ristorante Le Naumachie, Ristorante La Caravella, Gastronomia Da Cristina, Bar Capriccio, Maras Handmade, Nica Nica, Isola Bella, Teatro Antico di Taormina, Palazzo Corvaja.
 `.trim();
@@ -102,21 +102,6 @@ function buildTools() {
           query: { type: 'string', description: 'Keyword o nome (1-6 parole), senza frasi lunghe' }
         },
         required: ['query'],
-        additionalProperties: false
-      },
-      strict: true
-    },
-    {
-      type: 'function',
-      name: 'open_menu',
-      description: "Apre una scheda 'menu' (categoria + raccomandazioni). Usalo solo quando la categoria è chiara e le raccomandazioni sono utili e specifiche.",
-      parameters: {
-        type: 'object',
-        properties: {
-          category: { type: 'string', description: 'Categoria (es. Beaches, Historic sites, Food, Nightlife)' },
-          recommendations: { type: 'array', items: { type: 'string' }, description: 'Lista breve di raccomandazioni (3-7)' }
-        },
-        required: ['category', 'recommendations'],
         additionalProperties: false
       },
       strict: true
@@ -249,13 +234,6 @@ async function runResponsesOnce({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ query: args.query, lang: args.lang || selectedLanguage })
-        });
-        result = await r.json();
-      } else if (call.name === 'open_menu') {
-        const r = await fetch(`${baseUrl}/api/open-menu`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ category: args.category, recommendations: args.recommendations })
         });
         result = await r.json();
       } else {

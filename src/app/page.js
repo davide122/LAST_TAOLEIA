@@ -790,7 +790,7 @@ export default function TaoleiaChat() {
 
   // --- RENDER JSX ---
   return (
-    <div className="relative w-full h-[100dvh] max-w-xl mx-auto flex flex-col z-3 app overflow-hidden">
+    <div className="relative w-full h-[100vh] max-w-xl mx-auto flex flex-col z-3 app overflow-hidden">
       {/* Modale di selezione lingua */}
       <LanguageModal 
         isOpen={showLanguageModal} 

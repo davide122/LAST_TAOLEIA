@@ -31,11 +31,11 @@ const TEXTS = {
     de: (q) => `Ergebnisse für "${q}"`
   },
   refineHint: {
-    it: "Intendi uno di questi? Tocca un nome per aprire la scheda.",
-    en: "Did you mean one of these? Tap a name to open the card.",
-    fr: "Vouliez-vous dire l’un de ceux-ci ? Touchez un nom pour ouvrir la fiche.",
-    es: "¿Te refieres a uno de estos? Toca un nombre para abrir la ficha.",
-    de: "Meinst du eines davon? Tippe auf einen Namen, um die Karte zu öffnen."
+    it: "Dimmi il nome esatto del luogo o dell’attività da aprire.",
+    en: "Tell me the exact name of the place or activity to open.",
+    fr: "Dis-moi le nom exact du lieu ou de l’activité à ouvrir.",
+    es: "Dime el nombre exacto del lugar o actividad para abrir.",
+    de: "Nenne bitte den genauen Namen des Ortes oder der Aktivität, die ich öffnen soll."
   }
 };
 
@@ -241,32 +241,11 @@ export async function POST(req) {
         !/[0-9]/.test(cleaned);
 
       if (categoryMatch && isShortGenericQuery) {
-        const catExact = categoryMatch.category;
-        const catLike = `%${categoryMatch.category}%`;
-        const dispLike = categoryMatch.display ? `%${categoryMatch.display}%` : catLike;
-        const { rows } = await client.query(
-          `
-          SELECT COALESCE(t.name, a.name) as name
-          FROM activities a
-          LEFT JOIN activity_translations t ON a.id = t.activity_id AND t.language_code = $1
-          WHERE a.category ILIKE $2 OR a.category ILIKE $3 OR a.category ILIKE $4
-          ORDER BY a.updated_at DESC NULLS LAST, COALESCE(t.name, a.name) ASC
-          LIMIT 7
-          `,
-          [lang, catExact, catLike, dispLike]
-        );
-
-        const recommendations = rows.map(r => r.name).filter(Boolean);
-        if (recommendations.length > 0) {
-          const result = {
-            type: 'menu',
-            category: categoryMatch.display || categoryMatch.category,
-            recommendations,
-            timestamp: new Date().toISOString()
-          };
-          activityCache.set(cacheKey, { timestamp: now, data: result });
-          return NextResponse.json(result);
-        }
+        const msg =
+          (TEXTS.refineHint[lang] || TEXTS.refineHint.it) +
+          ' ' +
+          (TEXTS.notFound[lang] || TEXTS.notFound.it)(cleaned);
+        return NextResponse.json({ message: msg }, { status: 404 });
       }
 
       const patterns = buildPatterns(cleaned, tokens);
@@ -332,20 +311,8 @@ export async function POST(req) {
         (second && best.__score - second.__score < 10);
 
       if (shouldShowList) {
-        const top = scored
-          .slice(0, 7)
-          .map(r => r.name)
-          .filter(Boolean);
-
-        const title = (TEXTS.resultsTitle[lang] || TEXTS.resultsTitle.it)(cleaned);
-        const result = {
-          type: 'menu',
-          category: title,
-          recommendations: [...top, (TEXTS.refineHint[lang] || TEXTS.refineHint.it)],
-          timestamp: new Date().toISOString()
-        };
-        activityCache.set(cacheKey, { timestamp: now, data: result });
-        return NextResponse.json(result);
+        const msg = (TEXTS.refineHint[lang] || TEXTS.refineHint.it);
+        return NextResponse.json({ message: msg }, { status: 404 });
       }
 
       const activity = best;
