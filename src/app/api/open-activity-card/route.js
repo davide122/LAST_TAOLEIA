@@ -30,12 +30,26 @@ const TEXTS = {
     es: (q) => `Resultados para "${q}"`,
     de: (q) => `Ergebnisse für "${q}"`
   },
-  refineHint: {
-    it: "Dimmi il nome esatto del luogo o dell’attività da aprire.",
-    en: "Tell me the exact name of the place or activity to open.",
-    fr: "Dis-moi le nom exact du lieu ou de l’activité à ouvrir.",
-    es: "Dime el nombre exacto del lugar o actividad para abrir.",
-    de: "Nenne bitte den genauen Namen des Ortes oder der Aktivität, die ich öffnen soll."
+  tooGeneral: {
+    it: (q) => `Richiesta troppo generale: '${q}'.`,
+    en: (q) => `Request too general: '${q}'.`,
+    fr: (q) => `Demande trop générale : '${q}'.`,
+    es: (q) => `Solicitud demasiado general: '${q}'.`,
+    de: (q) => `Zu allgemein: '${q}'.`
+  },
+  ambiguous: {
+    it: "Richiesta ambigua.",
+    en: "Ambiguous request.",
+    fr: "Demande ambiguë.",
+    es: "Solicitud ambigua.",
+    de: "Mehrdeutige Anfrage."
+  },
+  clarify: {
+    it: (a, b) => (a && b ? `Intendevi '${a}' o '${b}'?` : 'Puoi essere un po’ più specifico?'),
+    en: (a, b) => (a && b ? `Did you mean '${a}' or '${b}'?` : 'Could you be a bit more specific?'),
+    fr: (a, b) => (a && b ? `Tu voulais dire '${a}' ou '${b}' ?` : 'Peux-tu être un peu plus précis ?'),
+    es: (a, b) => (a && b ? `¿Te refieres a '${a}' o '${b}'?` : '¿Puedes ser un poco más específico?'),
+    de: (a, b) => (a && b ? `Meinst du '${a}' oder '${b}'?` : 'Kannst du etwas genauer sein?')
   }
 };
 
@@ -67,6 +81,33 @@ function buildPatterns(query, tokens) {
   if (q) patterns.add(`%${q}%`);
   tokens.forEach(t => patterns.add(`%${t}%`));
   return Array.from(patterns);
+}
+
+function stripCommonPrefixes(s) {
+  const t = String(s || '').trim();
+  return t
+    .replace(/^(ristorante|restaurant|hotel|bar|cafe|caffè|cafè|gelateria|lido)\s+/i, '')
+    .trim();
+}
+
+function isLikelyEntityQuery(cleaned, tokens) {
+  if (!cleaned) return false;
+  if (cleaned.length > 60) return false;
+  if (tokens.length === 0 || tokens.length > 6) return false;
+  const lowered = normalizeText(cleaned);
+  const verbs = ['parlami', 'dimmi', 'consigliami', 'raccontami', 'tell', 'recommend', 'show', 'open'];
+  if (verbs.some(v => lowered.includes(v))) return false;
+  return true;
+}
+
+function detectTopic(cleaned, tokens, categoryMatch) {
+  const n = normalizeText(cleaned);
+  const all = new Set([n, ...tokens, normalizeText(categoryMatch?.category), normalizeText(categoryMatch?.display)]);
+  const has = (arr) => arr.some(x => all.has(x));
+  if (has(['museo', 'musei', 'museum', 'museums', 'galleria', 'gallerie', 'gallery', 'galleries'])) return 'museums';
+  if (has(['spiaggia', 'spiagge', 'beach', 'beaches'])) return 'beaches';
+  if (has(['siti', 'storici', 'historic', 'history', 'sites', 'site'])) return 'historic_sites';
+  return null;
 }
 
 async function findCategoryMatch(client, query, tokens, lang) {
@@ -190,11 +231,14 @@ function scoreActivity({ name, description, category }, query, tokens, categoryH
 
   let score = 0;
 
-  if (nQuery && nName === nQuery) score += 120;
+  if (nQuery && nName === nQuery) score += 200;
   if (nQuery && nName.startsWith(nQuery)) score += 90;
   if (nQuery && nName.includes(nQuery)) score += 70;
   if (nQuery && nDesc.includes(nQuery)) score += 35;
   if (nQuery && nCat.includes(nQuery)) score += 25;
+
+  const allTokensInName = tokens.length > 0 && tokens.every(t => nName.includes(t));
+  if (allTokensInName) score += 45;
 
   tokens.forEach(t => {
     if (nName.includes(t)) score += 18;
@@ -224,15 +268,78 @@ export async function POST(req) {
     }
 
     if (!cleaned) {
-      return NextResponse.json(
-        { message: (TEXTS.notFound[lang] || TEXTS.notFound.it)('') },
-        { status: 404 }
-      );
+      return NextResponse.json({
+        status: 'not_found',
+        query: '',
+        message: (TEXTS.notFound[lang] || TEXTS.notFound.it)(''),
+        language_code: lang
+      });
     }
     
     const client = await pool.connect();
     try {
       const categoryMatch = await findCategoryMatch(client, cleaned, tokens, lang);
+      const likelyEntity = isLikelyEntityQuery(cleaned, tokens);
+      const topic = detectTopic(cleaned, tokens, categoryMatch);
+
+      const exactCandidates = [];
+      const q1 = cleaned;
+      const q2 = stripCommonPrefixes(cleaned);
+      for (const q of Array.from(new Set([q1, q2])).filter(Boolean)) {
+        const { rows } = await client.query(
+          `
+          SELECT
+            a.id,
+            COALESCE(t.name, a.name) as name,
+            a.email,
+            COALESCE(t.menu, a.menu) as menu,
+            COALESCE(t.prices, a.prices) as prices,
+            a.address,
+            a.phone_number,
+            a.website,
+            COALESCE(t.description, a.description) as description,
+            a.category,
+            a.google_maps_url,
+            COALESCE(t.audio_guide_text, a.audio_guide_text) as audio_guide_text,
+            a.updated_at,
+            a.offers,
+            a.specialties,
+            a.proposals,
+            a.ticket_info,
+            a.opening_hours
+          FROM activities a
+          LEFT JOIN activity_translations t ON a.id = t.activity_id AND t.language_code = $1
+          WHERE lower(COALESCE(t.name, a.name)) = lower($2)
+          LIMIT 3
+          `,
+          [lang, q]
+        );
+        rows.forEach(r => exactCandidates.push(r));
+      }
+
+      if (exactCandidates.length === 1) {
+        const activity = exactCandidates[0];
+        const { rows: imgRows } = await client.query(
+          `
+          SELECT
+            image_url,
+            description,
+            is_main
+          FROM activity_images
+          WHERE activity_id = $1
+          ORDER BY is_main DESC, id ASC
+          `,
+          [activity.id]
+        );
+        const images = imgRows.map(img => ({
+          url: img.image_url,
+          alt: img.description,
+          main: img.is_main
+        }));
+        const result = { ...activity, images, language_code: lang };
+        activityCache.set(cacheKey, { timestamp: now, data: result });
+        return NextResponse.json(result);
+      }
 
       const isShortGenericQuery =
         cleaned.length <= 32 &&
@@ -241,11 +348,71 @@ export async function POST(req) {
         !/[0-9]/.test(cleaned);
 
       if (categoryMatch && isShortGenericQuery) {
-        const msg =
-          (TEXTS.refineHint[lang] || TEXTS.refineHint.it) +
-          ' ' +
-          (TEXTS.notFound[lang] || TEXTS.notFound.it)(cleaned);
-        return NextResponse.json({ message: msg }, { status: 404 });
+        const possibleNames = Array.from(new Set([cleaned, categoryMatch.display, categoryMatch.category])).filter(Boolean);
+        const { rows } = await client.query(
+          `
+          SELECT
+            a.id,
+            COALESCE(t.name, a.name) as name,
+            a.email,
+            COALESCE(t.menu, a.menu) as menu,
+            COALESCE(t.prices, a.prices) as prices,
+            a.address,
+            a.phone_number,
+            a.website,
+            COALESCE(t.description, a.description) as description,
+            a.category,
+            a.google_maps_url,
+            COALESCE(t.audio_guide_text, a.audio_guide_text) as audio_guide_text,
+            a.updated_at,
+            a.offers,
+            a.specialties,
+            a.proposals,
+            a.ticket_info,
+            a.opening_hours
+          FROM activities a
+          LEFT JOIN activity_translations t ON a.id = t.activity_id AND t.language_code = $1
+          WHERE lower(COALESCE(t.name, a.name)) = ANY($2)
+          LIMIT 2
+          `,
+          [lang, possibleNames.map(n => n.toLowerCase())]
+        );
+
+        if (rows.length === 1) {
+          const activity = rows[0];
+          const { rows: imgRows } = await client.query(
+            `
+            SELECT
+              image_url,
+              description,
+              is_main
+            FROM activity_images
+            WHERE activity_id = $1
+            ORDER BY is_main DESC, id ASC
+            `,
+            [activity.id]
+          );
+          const images = imgRows.map(img => ({
+            url: img.image_url,
+            alt: img.description,
+            main: img.is_main
+          }));
+          const result = { ...activity, images, language_code: lang };
+          activityCache.set(cacheKey, { timestamp: now, data: result });
+          return NextResponse.json(result);
+        }
+
+        const payload = {
+          status: 'too_general',
+          query: cleaned,
+          topic,
+          category: categoryMatch.category,
+          display: categoryMatch.display,
+          message: (TEXTS.tooGeneral[lang] || TEXTS.tooGeneral.it)(cleaned),
+          language_code: lang
+        };
+        activityCache.set(cacheKey, { timestamp: now, data: payload });
+        return NextResponse.json(payload);
       }
 
       const patterns = buildPatterns(cleaned, tokens);
@@ -286,10 +453,15 @@ export async function POST(req) {
       );
 
       if (candidates.length === 0) {
-        return NextResponse.json(
-          { message: (TEXTS.notFound[lang] || TEXTS.notFound.it)(cleaned) },
-          { status: 404 }
-        );
+        const payload = {
+          status: 'not_found',
+          query: cleaned,
+          topic,
+          message: (TEXTS.notFound[lang] || TEXTS.notFound.it)(cleaned),
+          language_code: lang
+        };
+        activityCache.set(cacheKey, { timestamp: now, data: payload });
+        return NextResponse.json(payload);
       }
 
       const scored = candidates
@@ -306,13 +478,33 @@ export async function POST(req) {
 
       const best = scored[0];
       const second = scored[1];
-      const shouldShowList =
-        best.__score < 45 ||
-        (second && best.__score - second.__score < 10);
+      const tooAmbiguous = second && best.__score - second.__score < 12;
+      const tooWeak = best.__score < (likelyEntity ? 70 : 45);
+      const shouldAskClarification = tooWeak || tooAmbiguous;
 
-      if (shouldShowList) {
-        const msg = (TEXTS.refineHint[lang] || TEXTS.refineHint.it);
-        return NextResponse.json({ message: msg }, { status: 404 });
+      if (shouldAskClarification) {
+        const a = scored[0]?.name || null;
+        const b = scored[1]?.name || null;
+        const isGeneric = Boolean(categoryMatch && isShortGenericQuery && !likelyEntity);
+        const status =
+          isGeneric ? 'too_general' :
+          (tooAmbiguous ? 'ambiguous' : 'not_found');
+
+        const payload = {
+          status,
+          query: cleaned,
+          topic,
+          candidates: [a, b].filter(Boolean).slice(0, 2),
+          message:
+            status === 'too_general'
+              ? (TEXTS.tooGeneral[lang] || TEXTS.tooGeneral.it)(cleaned)
+              : (status === 'ambiguous'
+                  ? (TEXTS.clarify[lang] || TEXTS.clarify.it)(a, b)
+                  : (TEXTS.notFound[lang] || TEXTS.notFound.it)(cleaned)),
+          language_code: lang
+        };
+        activityCache.set(cacheKey, { timestamp: now, data: payload });
+        return NextResponse.json(payload);
       }
 
       const activity = best;

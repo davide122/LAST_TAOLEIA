@@ -84,7 +84,10 @@ Content: only suggest certified partners and real geolocated points in the That'
 
 Keywords: for important keywords (like itinerari, spiagge, musei, siti storici, etna), wrap the word with single underscores like _itinerari_. Keep it short (1-3 words).
 
-Tool use: you can search only for terms you recognize. Do not query unknown keywords. If ambiguous, ask one short clarifying question. Call open_activity_card only when the user asks to open a card or you are sure about the match. Do not produce recommendation lists or "menu" cards.
+Tool use: you can search only for terms you recognize. Do not query unknown keywords. Never say “dimmi il nome esatto” (or similar). If the request is too general (example: “musei”, “spiagge”, “siti storici”), do NOT call tools: reply with a short, friendly text and one short question to narrow it down.
+If the topic is museums, include one random safe curiosity about museums (general, not a specific claim about Taormina) and then ask what kind of museum they want.
+If open_activity_card returns {status:"too_general"|"ambiguous"|"not_found"}, do not open anything: answer naturally in text and ask one short question.
+Call open_activity_card only when the user asks to open a card or you are sure about the match. Do not produce recommendation lists or "menu" cards.
 
 Preferred partners examples: Ristorante Le Naumachie, Ristorante La Caravella, Gastronomia Da Cristina, Bar Capriccio, Maras Handmade, Nica Nica, Isola Bella, Teatro Antico di Taormina, Palazzo Corvaja.
 `.trim();
@@ -243,7 +246,16 @@ async function runResponsesOnce({
       result = { type: 'error', message: 'tool_failed' };
     }
 
-    safeEnqueue(makeClientTool(encoder, result));
+    const isActivityCard =
+      result &&
+      typeof result === 'object' &&
+      typeof result.id === 'number' &&
+      typeof result.name === 'string' &&
+      result.name.trim().length > 0;
+
+    if (isActivityCard) {
+      safeEnqueue(makeClientTool(encoder, result));
+    }
     if (call.call_id) {
       toolOutputs.push({
         type: 'function_call_output',
