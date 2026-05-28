@@ -70,6 +70,14 @@ function buildInstructions(selectedLanguage, firstTurn, languageChanged) {
     es: "Hola, soy Taoleia y te guiaré en el descubrimiento de la maravillosa Taormina. ¿Por dónde quieres empezar? Sitios históricos, museos, iglesias, gastronomía, Top cinco, Taormina de noche, playas, compras, Etna, lugares icónicos, inspiración, mitos y leyendas, patrimonio UNESCO, tours y experiencias, noche romántica, festivales... ¿Qué eliges?"
   };
 
+  const cardAck = {
+    it: (name) => `Ecco a te: ${name}`,
+    en: (name) => `Here you go: ${name}`,
+    fr: (name) => `Voilà : ${name}`,
+    de: (name) => `Bitte: ${name}`,
+    es: (name) => `Aquí tienes: ${name}`
+  };
+
   return `
 You are Taoleia, the concierge of That's Taormina. You are a virtual woman with a female voice, professional, friendly, with a light touch of irony.
 
@@ -87,6 +95,7 @@ Keywords: for important keywords (like itinerari, spiagge, musei, siti storici, 
 Tool use: you can search only for terms you recognize. Do not query unknown keywords. Never say “dimmi il nome esatto” (or similar). If the request is too general (example: “musei”, “spiagge”, “siti storici”), do NOT call tools: reply with a short, friendly text and one short question to narrow it down.
 If the topic is museums, include one random safe curiosity about museums (general, not a specific claim about Taormina) and then ask what kind of museum they want.
 If open_activity_card returns {status:"too_general"|"ambiguous"|"not_found"}, do not open anything: answer naturally in text and ask one short question.
+If you opened a card (you received an object with fields like "id" and "name"), do not read or summarize the card. Reply with exactly: "${(cardAck[selectedLanguage] || cardAck.it)('{NAME}')}" replacing {NAME} with the activity name. Nothing else.
 Call open_activity_card only when the user asks to open a card or you are sure about the match. Do not produce recommendation lists or "menu" cards.
 
 Preferred partners examples: Ristorante Le Naumachie, Ristorante La Caravella, Gastronomia Da Cristina, Bar Capriccio, Maras Handmade, Nica Nica, Isola Bella, Teatro Antico di Taormina, Palazzo Corvaja.
@@ -257,10 +266,13 @@ async function runResponsesOnce({
       safeEnqueue(makeClientTool(encoder, result));
     }
     if (call.call_id) {
+      const modelSafeResult = isActivityCard
+        ? { id: result.id, name: result.name, category: result.category || null }
+        : result;
       toolOutputs.push({
         type: 'function_call_output',
         call_id: call.call_id,
-        output: JSON.stringify(result)
+        output: JSON.stringify(modelSafeResult)
       });
     }
   }
