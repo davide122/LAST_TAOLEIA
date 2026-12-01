@@ -77,10 +77,11 @@ INSERT INTO users (name, email, password) VALUES ('Name', 'admin@example.com', '
 
 ## Database
 
-`db/migrations/001_baseline.sql` describes the schema the app relies on. It only adds what is missing (`IF NOT EXISTS`) and never drops or rewrites anything, so it is safe to run on the production database. Back up first all the same:
+Run the migrations in order. They only add what is missing (`IF NOT EXISTS`) and preserve existing data. Back up the database before applying them.
 
 ```bash
 psql "$DATABASE_URL" -f db/migrations/001_baseline.sql
+psql "$DATABASE_URL" -f db/migrations/002_sponsorship.sql
 ```
 
 ## Environment
@@ -91,8 +92,8 @@ See `.env.example`. `AUTH_SECRET` replaces the old `JWT_SECRET`; the old name is
 
 `/admin` (old `/backoffice` links redirect here):
 
-- **Overview**: conversations per day, languages, most-opened cards, what visitors ask about, and questions Taoleia could not answer (content gaps to fill).
-- **Activities**: search and filters, flags for missing photo, map position or translations; full editor with images (main image, ordering) and every practical field; translations editable per language, or generated with AI in one click.
+- **Overview**: conversations, languages, popular cards and topics, unanswered questions, sponsorship revenue and upcoming expirations.
+- **Activities**: search and filters, flags for missing photos, map positions or translations, an editor with image ordering and per-language translations, and sponsorship payment history.
 - **Categories and keywords**: teach the assistant which words mean which topic, with AI translation of the missing ones.
 - **Itineraries**: day-by-day editor with timed stops.
 - **Conversations**: searchable log, with the cards each one opened.
@@ -103,13 +104,13 @@ The assistant caches search results for five minutes, so edits to an activity re
 
 ## Testing
 
-`npm test` starts an in-memory Postgres (PGlite) shaped like production: it loads the legacy schema with seed data from `test/fixtures/legacy-schema.sql`, then applies the migration **twice**, so every run proves the migration is safe and repeatable. On top of that, the tests cover search, admin data, analytics SQL, the newsletter and a full chat turn against a fake OpenAI server.
+`npm test` starts an in-memory Postgres (PGlite) shaped like production. It loads the legacy fixture, applies each migration **twice**, then loads the sponsorship fixture. The tests cover search, admin data, analytics SQL, the newsletter and chat turns against a fake OpenAI server.
 
 To run them against another database instead, set `TEST_DATABASE_URL`. **Never point it at production**: the tests write data.
 
 ## Deploying
 
-1. Back up the database, then run `db/migrations/001_baseline.sql` (see above).
+1. Back up the database, then run the migrations in order as shown above.
 2. Set the environment variables from `.env.example` on the host. `AUTH_SECRET` is required.
 3. Deploy. Visitors' old newsletter confirmation links (`/newsletter?token=…`) keep working.
 
