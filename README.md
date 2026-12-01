@@ -122,3 +122,13 @@ To run them against another database instead, set `TEST_DATABASE_URL`. **Never p
 5. ✅ PWA and offline, newsletter double opt-in, integration and end-to-end tests
 
 Possible next steps: image upload to object storage instead of pasting URLs; a global rate limit in Redis; showing itineraries to visitors in the chat; browser end-to-end tests (Playwright).
+
+## Taoleia's lip sync
+
+Taoleia speaks with lips that follow the words, with no paid avatar service:
+
+1. `/api/tts` asks ElevenLabs for speech **with timestamps**: the audio plus the time each character is spoken.
+2. `src/features/chat/visemes.ts` turns characters into mouth shapes (a, e, i, o, u, m/b/p, consonant, closed). Spaces keep the lips moving and punctuation closes them.
+3. `src/features/chat/Avatar.tsx` draws her rest pose on a canvas and, at every frame, lays over it the mouth for the current instant of the audio. The mouths are real crops from her own video, aligned to the rest pose and feathered at the edges. She also blinks every few seconds.
+
+The images are `public/taoleia-rest.webp` and `public/taoleia-visemes.webp` (20 KB). To rebuild them from a new video, run `node scripts/build-avatar.mjs video.mp4`; the script explains how to pick the frames.

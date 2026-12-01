@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "@/lib/i18n";
 import { useLocalSetting } from "@/lib/use-local-setting";
+import { buildTimeline, type Alignment, type Segment } from "./visemes";
 
 /** Text the model marks as _keyword_ is shown as a chip but read without underscores. */
 export function speakable(text: string): string {
@@ -15,7 +16,24 @@ const STORAGE_KEY = "taoleia.voice";
 let sharedAudio: HTMLAudioElement | null = null;
 const getAudio = () => (sharedAudio ??= new Audio());
 
-// Live loudness of Taoleia's voice, read by the avatar to move her lips in time.
+// Mouth-shape timeline of the clip currently loaded, from ElevenLabs character timings.
+let currentTimeline: Segment[] | null = null;
+
+/** Where the voice is right now and which mouth shapes it needs; null when silent. */
+export function voiceClock(): { time: number; timeline: Segment[] | null } | null {
+  const audio = sharedAudio;
+  if (!audio || audio.paused || audio.ended) return null;
+  return { time: audio.currentTime, timeline: currentTimeline };
+}
+
+function base64ToBlob(b64: string, type: string): Blob {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type });
+}
+
+// Live loudness of Taoleia's voice: the fallback when no timeline is available.
 let analyser: AnalyserNode | null = null;
 let audioContext: AudioContext | null = null;
 let samples: Float32Array<ArrayBuffer> | null = null;
@@ -104,8 +122,10 @@ export function useVoice() {
           signal: controller.signal,
         });
         if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
-        const blob = await res.blob();
+        const data = (await res.json()) as { audio: string; alignment: Alignment | null };
         if (controller.signal.aborted) return;
+        const blob = base64ToBlob(data.audio, "audio/mpeg");
+        currentTimeline = data.alignment ? buildTimeline(data.alignment) : null;
 
         const url = URL.createObjectURL(blob);
         urlRef.current = url;

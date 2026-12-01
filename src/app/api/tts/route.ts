@@ -35,10 +35,11 @@ export async function POST(req: Request) {
   }
 
   const upstream = await fetch(
-    `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(config.voiceId)}/stream?output_format=mp3_44100_128`,
+    // "with-timestamps" returns the audio plus when each character is spoken: the lip-sync timeline.
+    `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(config.voiceId)}/with-timestamps?output_format=mp3_44100_128`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json", "xi-api-key": config.apiKey, Accept: "audio/mpeg" },
+      headers: { "Content-Type": "application/json", "xi-api-key": config.apiKey },
       body: JSON.stringify({
         text: parsed.data.text,
         model_id: "eleven_flash_v2_5",
@@ -49,12 +50,27 @@ export async function POST(req: Request) {
     },
   );
 
-  if (!upstream.ok || !upstream.body) {
+  if (!upstream.ok) {
     console.error("[tts] ElevenLabs error", upstream.status, (await upstream.text().catch(() => "")).slice(0, 300));
     return Response.json({ error: "tts_failed" }, { status: 502 });
   }
 
-  return new Response(upstream.body, {
-    headers: { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" },
-  });
+  const data = (await upstream.json()) as {
+    audio_base64?: string;
+    alignment?: Alignment | null;
+    normalized_alignment?: Alignment | null;
+  };
+  if (!data.audio_base64) return Response.json({ error: "tts_failed" }, { status: 502 });
+
+  // `alignment` follows our original text; the normalized one spells numbers out.
+  return Response.json(
+    { audio: data.audio_base64, alignment: data.alignment ?? data.normalized_alignment ?? null },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }
+
+type Alignment = {
+  characters: string[];
+  character_start_times_seconds: number[];
+  character_end_times_seconds: number[];
+};
