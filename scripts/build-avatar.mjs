@@ -32,9 +32,11 @@ const PATCH = { w: 140, h: 100 };
 const MOUTH = { x: 292, y: 226 };
 const EYES = { x: 290, y: 140 };
 // Sprite rows, in the order Avatar.tsx expects. Values are 1-based frame numbers.
+// Pick moderate shapes: the source video over-articulates, and wide-open
+// mouths read as shouting once laid over a calm face.
 const PICKS = [
-  ["rest", 1, MOUTH], ["mbp", 131, MOUTH], ["a", 58, MOUTH], ["e", 27, MOUTH], ["i", 22, MOUTH],
-  ["o", 7, MOUTH], ["u", 51, MOUTH], ["c", 33, MOUTH], ["eyesHalf", 4, EYES], ["eyesClosed", 5, EYES],
+  ["rest", 1, MOUTH], ["mbp", 18, MOUTH], ["a", 29, MOUTH], ["e", 109, MOUTH], ["i", 4, MOUTH],
+  ["o", 97, MOUTH], ["u", 50, MOUTH], ["c", 30, MOUTH], ["eyesHalf", 4, EYES], ["eyesClosed", 5, EYES],
 ];
 
 const ff = (args, opts = {}) => execFileSync(FFMPEG, ["-hide_banner", "-loglevel", "error", ...args], { maxBuffer: 500e6, ...opts });

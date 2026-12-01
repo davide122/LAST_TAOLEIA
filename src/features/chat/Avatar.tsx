@@ -43,9 +43,10 @@ function featheredPatch(sprite: HTMLImageElement, row: number, kind: "mouth" | "
   g.drawImage(sprite, 0, row * PATCH.h, PATCH.w, PATCH.h, 0, 0, PATCH.w, PATCH.h);
   g.globalCompositeOperation = "destination-in";
   const cx = PATCH.w / 2;
-  const cy = kind === "mouth" ? 50 : 48;
-  const rx = kind === "mouth" ? 56 : 66;
-  const ry = kind === "mouth" ? 40 : 24;
+  // The mouth mask hugs the lips only: swapping chin and cheeks too made the mouth look bigger.
+  const cy = kind === "mouth" ? 46 : 48;
+  const rx = kind === "mouth" ? 46 : 66;
+  const ry = kind === "mouth" ? 28 : 24;
   g.save();
   g.translate(cx, cy);
   g.scale(1, ry / rx);
