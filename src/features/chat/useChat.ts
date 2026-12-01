@@ -12,7 +12,7 @@ export type ChatMessage =
 
 const SESSION_KEY = "taoleia.session";
 
-type Session = { sessionId?: string; responseId?: string };
+type Session = { sessionId?: string; responseId?: string; note?: string };
 
 function loadSession(): Session {
   try {
@@ -83,7 +83,13 @@ export function useChat(opts: {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text, lang, sessionId: session.sessionId, responseId: session.responseId }),
+        body: JSON.stringify({
+          message: text,
+          lang,
+          sessionId: session.sessionId,
+          responseId: session.responseId || undefined,
+          note: session.note || undefined,
+        }),
         signal: controller.signal,
       });
       if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
@@ -122,7 +128,7 @@ export function useChat(opts: {
             case "session":
               sessionStorage.setItem(
                 SESSION_KEY,
-                JSON.stringify({ sessionId: event.sessionId, responseId: event.responseId }),
+                JSON.stringify({ sessionId: event.sessionId, responseId: event.responseId || undefined, note: event.note }),
               );
               break;
             case "error":

@@ -3,6 +3,7 @@ import { toLang, type Lang } from "@/lib/i18n";
 import type { ChatEvent } from "@/lib/types";
 import { runAgentTurn } from "@/server/agent/run";
 import { detectLanguageSwitch } from "@/server/agent/prompt";
+import { directCard } from "@/server/agent/direct";
 import { ensureConversation, logMessages } from "@/server/conversations";
 import { clientIp, isSameOrigin, rateLimit, RULES } from "@/server/rate-limit";
 
@@ -14,6 +15,8 @@ const Body = z.object({
   lang: z.string().optional(),
   sessionId: z.uuid().optional(),
   responseId: z.string().regex(/^resp_[A-Za-z0-9]+$/).max(200).optional(),
+  // What happened outside the model since its last reply (a card we opened directly).
+  note: z.string().max(300).optional(),
 });
 
 export async function POST(req: Request) {
@@ -49,8 +52,25 @@ export async function POST(req: Request) {
 
       const cards: { id: number; name: string }[] = [];
       try {
+        // A place named outright: open its card ourselves, no model call.
+        const direct = switched ? null : await directCard(message, lang);
+        if (direct) {
+          send({ type: "card", card: direct.card });
+          send({ type: "delta", text: direct.text });
+          // The model's conversation is unchanged: keep its id, and pass the note on next turn.
+          const previous = parsed.data.responseId ?? "";
+          send({ type: "session", sessionId, responseId: previous, note: direct.note });
+          const conversationId = await ensureConversation({ sessionId, responseId: previous || "direct", lang, userAgent });
+          await logMessages(conversationId, [
+            { role: "user", content: message },
+            { role: "assistant", content: direct.text, metadata: { cards: [{ id: direct.card.id, name: direct.card.name }], direct: true } },
+          ]);
+          return;
+        }
+
         const { responseId, text } = await runAgentTurn({
-          message,
+          // The visitor's words, preceded by what the model missed (never logged as theirs).
+          message: parsed.data.note ? `[Context: ${parsed.data.note}]\n${message}` : message,
           lang,
           previousResponseId: parsed.data.responseId ?? null,
           signal: req.signal,

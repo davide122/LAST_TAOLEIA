@@ -31,7 +31,7 @@ export type MapPoint = {
 
 /** Events streamed from /api/chat to the browser (one JSON object per SSE `data:` line). */
 export type ChatEvent =
-  | { type: "session"; sessionId: string; responseId: string }
+  | { type: "session"; sessionId: string; responseId: string; note?: string }
   | { type: "language"; lang: Lang }
   | { type: "delta"; text: string }
   | { type: "card"; card: ActivityCard }

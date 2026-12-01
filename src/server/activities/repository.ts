@@ -92,7 +92,7 @@ export async function toCard(row: ActivityRow, lang: Lang): Promise<ActivityCard
   );
   return {
     id: row.id,
-    name: row.name,
+    name: row.name.trim(),
     category: row.category,
     description: row.description,
     address: row.address,

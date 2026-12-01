@@ -58,7 +58,12 @@ async function resolve(cleaned: string, lang: Lang): Promise<SearchResult> {
 
   // 2. A bare category word ("musei", "beaches") is too general to open a single card,
   //    unless an activity is literally named like the category.
-  if (category && generic) {
+  // Generic only when the whole request IS a category or keyword ("musei", "beaches"),
+  // not when it merely contains one: "Teatro Antico" contains the keyword "teatro"
+  // but names one specific place.
+  const isExactlyCategory =
+    category !== null && [category.display, category.category].some((c) => normalize(c) === normalize(cleaned));
+  if (category && generic && isExactlyCategory) {
     const named = await findByExactName(lang, unique([cleaned, category.display, category.category]));
     if (named.length === 1) return { status: "found", card: await toCard(named[0]!, lang) };
     return { status: "too_general", topic, category: category.display };

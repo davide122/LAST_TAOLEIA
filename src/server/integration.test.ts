@@ -37,6 +37,13 @@ run("activity search", () => {
     expect(r.status === "found" && r.card.name).toBe("Ancient Theatre of Taormina");
   });
 
+  it("opens a place whose name contains a generic keyword", async () => {
+    // Regression: "Teatro" is a keyword of the category Eventi in production.
+    const { searchActivity } = await import("./activities/search");
+    const r = await searchActivity("Teatro Antico", "it");
+    expect(r.status === "found" && r.card.id).toBe(1);
+  });
+
   it("treats a bare category as too general, in any language", async () => {
     const { searchActivity } = await import("./activities/search");
     expect((await searchActivity("spiagge", "it")).status).toBe("too_general");

@@ -299,3 +299,6 @@ INSERT INTO category_translations (category_name,language_code,translated_name) 
 INSERT INTO emailnova (email,token,is_verified,questions_left,language) VALUES ('old@sub.test','11111111-1111-4111-8111-111111111111',false,5,'it'),('ok@sub.test',NULL,true,5,'en');
 INSERT INTO conversations (thread_id,language) VALUES ('resp_legacy','it');
 INSERT INTO conversation_messages (conversation_id,role,content) VALUES (1,'user','Dove posso mangiare?');
+
+-- Production has generic keywords that also appear inside place names ("Teatro" in "Teatro Antico").
+INSERT INTO keywords (keyword, category) VALUES ('Teatro', 'Eventi');
