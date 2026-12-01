@@ -70,6 +70,19 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
   // Attribute this visit to the QR code or totem that brought it.
   useEffect(() => captureSource(source), [source]);
 
+  // A booking link sent on WhatsApp (/?book=<id>&lang=..): open that place's booking form.
+  const bookingOpened = useRef(false);
+  useEffect(() => {
+    if (bookingOpened.current || storedLang === undefined) return;
+    const params = new URLSearchParams(window.location.search);
+    const id = Number(params.get("book"));
+    if (!Number.isInteger(id) || id <= 0) return;
+    bookingOpened.current = true;
+    const linkLang = params.get("lang");
+    if (isLang(linkLang) && linkLang !== lang) setStoredLang(linkLang);
+    void chat.showBooking(id, isLang(linkLang) ? linkLang : lang);
+  }, [storedLang, lang, chat, setStoredLang]);
+
   // Totem: start over for the next guest after a period without touches.
   // Live state is read through refs so the timer is created once, not on every render.
   const live = useRef({ voice, chat });

@@ -196,5 +196,13 @@ export function useChat(opts: {
     setMessages((all) => all.map((m) => (m.id === id && m.role === "booking" ? { ...m, done: true } : m)));
   }, []);
 
-  return { messages, busy, send, reset, openCard, markBookingDone };
+  /** Shows the booking form for a place directly (a link from WhatsApp: /?book=<id>). */
+  const showBooking = useCallback(async (activityId: number, lang: Lang) => {
+    const res = await fetch(`/api/activities/card?id=${activityId}&lang=${lang}`).catch(() => null);
+    if (!res?.ok) return;
+    const { card } = (await res.json()) as { card: ActivityCard };
+    setMessages((all) => [...all, { id: newId(), role: "card", card }, { id: newId(), role: "booking", activityId, activityName: card.name }]);
+  }, []);
+
+  return { messages, busy, send, reset, openCard, markBookingDone, showBooking };
 }

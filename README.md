@@ -184,3 +184,15 @@ npm run users:seed -- --prune    # same, and remove every other backoffice accou
 ```
 
 `admin` sees everything. `editor` (staff) manages content but cannot see payments, partners, bookings, the audit log or other accounts, and cannot delete. Every create, update and delete by staff is recorded in the audit log with who did it and when.
+
+## WhatsApp channel
+
+Taoleia answers on WhatsApp with the same assistant, cards (sent as a photo with caption and directions), itineraries and memory as the website. Booking requests get a link that opens the site on that place's booking form.
+
+Setup (Meta Business account required):
+1. In Meta for Developers create an app with the WhatsApp product and a phone number.
+2. Set `WHATSAPP_ACCESS_TOKEN` (permanent system-user token), `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET` and a random `WHATSAPP_VERIFY_TOKEN` on Vercel.
+3. Webhook callback URL `https://<your-site>/api/whatsapp`, verify token as above, subscribe to `messages`.
+4. Run migration 009.
+
+Only Meta can call the webhook (signature checked with the app secret). Phone numbers are never stored: conversations are keyed by an HMAC of the number. The language is detected from each message.
