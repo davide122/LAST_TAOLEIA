@@ -1,7 +1,7 @@
 import { requireAdminPage } from "@/server/auth/guard";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getItinerary } from "@/server/admin/itineraries";
+import { getItinerary, itineraryPlaces } from "@/server/admin/itineraries";
 import { ActionButton } from "@/features/admin/forms";
 import { PageHeader } from "@/features/admin/ui";
 import { ItineraryForm } from "../ItineraryForm";
@@ -11,7 +11,7 @@ export default async function EditItineraryPage({ params }: PageProps<"/admin/it
   const { role } = await requireAdminPage();
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) notFound();
-  const itinerary = await getItinerary(id);
+  const [itinerary, places] = await Promise.all([getItinerary(id), itineraryPlaces()]);
   if (!itinerary) notFound();
 
   return (
@@ -25,7 +25,7 @@ export default async function EditItineraryPage({ params }: PageProps<"/admin/it
           </ActionButton>
         }
       />
-      <ItineraryForm key={JSON.stringify(itinerary)} initial={itinerary} action={saveItineraryAction.bind(null, id)} />
+      <ItineraryForm places={places} key={JSON.stringify(itinerary)} initial={itinerary} action={saveItineraryAction.bind(null, id)} />
     </>
   );
 }

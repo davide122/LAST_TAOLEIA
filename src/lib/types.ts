@@ -39,11 +39,21 @@ export type MapPoint = {
 export type MapRoute = { id: number; title: string; stops: number[] };
 export type MapData = { points: MapPoint[]; routes: MapRoute[] };
 
+export type VisitorItinerary = {
+  id: number;
+  title: string;
+  description: string | null;
+  days: number;
+  durationLabel?: string | null;
+  stops: { title: string; day: number; start: string; end: string; activityId?: number; description?: string }[];
+};
+
 /** Events streamed from /api/chat to the browser (one JSON object per SSE `data:` line). */
 export type ChatEvent =
   | { type: "session"; sessionId: string; responseId: string }
   | { type: "language"; lang: Lang }
   | { type: "delta"; text: string }
   | { type: "card"; card: ActivityCard }
+  | { type: "itinerary"; itinerary: VisitorItinerary }
   | { type: "error"; code: "rate_limited" | "upstream" | "bad_request" }
   | { type: "done" };

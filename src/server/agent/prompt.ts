@@ -55,6 +55,11 @@ TOOL: suggest_places
 Use it for broad requests for places, like "dove mangiare stasera?" (topic "ristoranti") or "beaches" (topic "beaches").
 Ask for up to three options. Mention one to three returned places in order in a short, natural sentence, wrapping each name in single underscores.
 Apply the same format to options from open_activity_card. If there are no options, ask one short question. Wait for the visitor to pick before opening a card.
+
+TOOL: suggest_itinerary
+When a visitor has limited time or asks what to do in a day, look for a published itinerary. Send a concise Italian topic with any duration (for example "un giorno" or "un giorno famiglie").
+If an option fits, pick it with open_itinerary using the returned ID, then introduce it naturally in the visitor's language. Never invent itineraries, stops or IDs.
+If there is no suitable itinerary, offer relevant places through suggest_places.
 `.trim();
 }
 

@@ -1,9 +1,10 @@
 import "server-only";
 import { z } from "zod";
 import type { Lang } from "@/lib/i18n";
-import type { ActivityCard } from "@/lib/types";
+import type { ActivityCard, VisitorItinerary } from "@/lib/types";
 import { openAiConfig } from "../env";
 import { searchActivity, suggestPlaces } from "../activities/search";
+import { getPublishedItinerary, suggestItineraries } from "../itineraries/public";
 import { buildInstructions } from "./prompt";
 
 const TOOLS = [
@@ -37,6 +38,20 @@ const TOOLS = [
     },
     strict: true,
   },
+  {
+    type: "function",
+    name: "suggest_itinerary",
+    description: "Finds up to two matching published itineraries. Use a short Italian topic including the number of days if known.",
+    parameters: { type: "object", properties: { topic: { type: "string" } }, required: ["topic"], additionalProperties: false },
+    strict: true,
+  },
+  {
+    type: "function",
+    name: "open_itinerary",
+    description: "Shows a published itinerary by the ID returned from suggest_itinerary.",
+    parameters: { type: "object", properties: { itinerary_id: { type: "integer" } }, required: ["itinerary_id"], additionalProperties: false },
+    strict: true,
+  },
 ];
 
 const MAX_TOOL_ROUNDS = 3;
@@ -47,6 +62,7 @@ export type AgentCallbacks = {
   onResponseId: (id: string) => void;
   onText: (delta: string) => void;
   onCard: (card: ActivityCard) => void;
+  onItinerary?: (itinerary: VisitorItinerary) => void;
 };
 
 type FunctionCall = { type: "function_call"; name: string; call_id: string; arguments: string };
@@ -121,7 +137,7 @@ export async function runAgentTurn(opts: {
 }
 
 async function executeTool(call: FunctionCall, lang: Lang, callbacks: AgentCallbacks) {
-  if (call.name !== "open_activity_card" && call.name !== "suggest_places") return { status: "error", message: "unknown_tool" };
+  if (!TOOLS.some((tool) => tool.name === call.name)) return { status: "error", message: "unknown_tool" };
   let args: unknown;
   try {
     args = JSON.parse(call.arguments || "{}");
@@ -129,6 +145,19 @@ async function executeTool(call: FunctionCall, lang: Lang, callbacks: AgentCallb
     return { status: "error", message: "bad_arguments" };
   }
   try {
+    if (call.name === "suggest_itinerary") {
+      const parsed = z.object({ topic: z.string().trim().min(1).max(120) }).safeParse(args);
+      if (!parsed.success) return { status: "error", message: "bad_arguments" };
+      return { options: await suggestItineraries(parsed.data.topic) };
+    }
+    if (call.name === "open_itinerary") {
+      const parsed = z.object({ itinerary_id: z.number().int().positive().max(2147483647) }).safeParse(args);
+      if (!parsed.success) return { status: "error", message: "bad_arguments" };
+      const itinerary = await getPublishedItinerary(parsed.data.itinerary_id, lang);
+      if (!itinerary) return { status: "not_found" };
+      callbacks.onItinerary?.(itinerary);
+      return { status: "found", id: itinerary.id, title: itinerary.title };
+    }
     if (call.name === "suggest_places") {
       const parsed = SuggestArgs.safeParse(args);
       if (!parsed.success) return { status: "error", message: "bad_arguments" };

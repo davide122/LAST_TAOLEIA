@@ -371,3 +371,11 @@ export const HOW_IT_WORKS: Record<Lang, { title: string; paragraphs: string[] }>
     ],
   },
 };
+
+export const ITINERARY: Record<Lang, { day: string; days: (count: number) => string; open: string }> = {
+  it: { day: "Giorno", days: (n) => `${n} ${n === 1 ? "giorno" : "giorni"}`, open: "Apri la scheda" },
+  en: { day: "Day", days: (n) => `${n} ${n === 1 ? "day" : "days"}`, open: "Open place" },
+  fr: { day: "Jour", days: (n) => `${n} ${n === 1 ? "jour" : "jours"}`, open: "Ouvrir la fiche" },
+  es: { day: "Día", days: (n) => `${n} ${n === 1 ? "día" : "días"}`, open: "Ver el lugar" },
+  de: { day: "Tag", days: (n) => `${n} ${n === 1 ? "Tag" : "Tage"}`, open: "Ort öffnen" },
+};

@@ -6,7 +6,7 @@ import type { Lang } from "@/lib/i18n";
 import type { ActivityCard, MapPoint, MapRoute } from "@/lib/types";
 import { dateInRome } from "../sponsorship/dates";
 import { PARTNER_LABEL_SQL, partnerDisclosureKey } from "../settings";
-import { latLngFromMapsUrl, normalize } from "./text";
+import { latLngFromMapsUrl } from "./text";
 
 /**
  * All reads of the `activities` table for the public site go through here.
@@ -139,10 +139,10 @@ function normalizeWebsite(url: string | null): string | null {
 
 async function mapActivities(lang: Lang) {
   const rows = await query<{
-    id: number; name: string; base_name: string; category: string | null; kind: PlaceKind | null; image: string | null;
+    id: number; name: string; category: string | null; kind: PlaceKind | null; image: string | null;
     sponsored: boolean; google_maps_url: string | null; latitude: number | null; longitude: number | null;
   }>(
-    `SELECT a.id, a.name AS base_name, COALESCE(NULLIF(t.name, ''), a.name) AS name, a.category, a.kind,
+    `SELECT a.id, COALESCE(NULLIF(t.name, ''), a.name) AS name, a.category, a.kind,
             a.google_maps_url, a.latitude, a.longitude,
             (SELECT COALESCE(NULLIF(thumbnail_url, ''), image_url) FROM activity_images i WHERE i.activity_id = a.id
               ORDER BY is_main DESC NULLS LAST, id LIMIT 1) AS image,
@@ -161,37 +161,30 @@ async function mapActivities(lang: Lang) {
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return [];
     const point: MapPoint = { id: row.id, name: row.name, category: row.category, kind: PlaceKindSchema.safeParse(row.kind).data ?? null, lat, lng,
       ...(row.image && { image: row.image }), ...(row.sponsored && { sponsored: true }) };
-    return [{ point, baseName: row.base_name }];
+    return [point];
   });
 }
 
 export async function listMapPoints(lang: Lang): Promise<MapPoint[]> {
-  return (await mapActivities(lang)).map(({ point }) => point);
+  return mapActivities(lang);
 }
 
 export async function getPublicMap(lang: Lang) {
   const [activities, itineraries] = await Promise.all([
     mapActivities(lang),
-    query<{ id: number; title: string; stops: string[] }>(
-      `SELECT i.id, i.title, array_agg(s.title ORDER BY s.day_index, s.start_time, s.id) AS stops
+    query<{ id: number; title: string; stops: number[] }>(
+      `SELECT i.id, i.title, array_agg(s.activity_id ORDER BY s.day_index, s.start_time, s.id) AS stops
          FROM itineraries i JOIN itinerary_activities s ON s.itinerary_id = i.id
+        WHERE i.published AND s.activity_id IS NOT NULL
         GROUP BY i.id ORDER BY i.title, i.id`,
     ),
   ]);
-  const byName = new Map<string, number>();
-  for (const { point, baseName } of activities) {
-    const name = normalize(baseName);
-    const previous = byName.get(name);
-    if (previous === undefined || point.id < previous) byName.set(name, point.id);
-  }
+  const mappedIds = new Set(activities.map(({ id }) => id));
   const routes: MapRoute[] = itineraries.flatMap((itinerary) => {
-    const stops = itinerary.stops.flatMap((name) => {
-      const match = byName.get(normalize(name));
-      return match === undefined ? [] : [match];
-    });
+    const stops = itinerary.stops.filter((id) => mappedIds.has(id));
     return stops.length ? [{ ...itinerary, stops }] : [];
   });
-  return { points: activities.map(({ point }) => point), routes };
+  return { points: activities, routes };
 }
 
 export async function getActivityCardById(id: number, lang: Lang): Promise<ActivityCard | null> {

@@ -56,6 +56,7 @@ export async function POST(req: Request) {
           signal: req.signal,
           callbacks: {
             onResponseId: () => {},
+            onItinerary: (itinerary) => send({ type: "itinerary", itinerary }),
             onText: (delta) => send({ type: "delta", text: delta }),
             onCard: (card) => {
               cards.push({ id: card.id, name: card.name });

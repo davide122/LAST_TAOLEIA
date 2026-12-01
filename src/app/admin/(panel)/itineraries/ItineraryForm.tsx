@@ -5,19 +5,22 @@ import { ActionMessage, SubmitButton } from "@/features/admin/forms";
 import { initialState, type ActionState } from "@/features/admin/action-state";
 import { Button, Field, inputClass, Panel } from "@/features/admin/ui";
 
-type Stop = { title: string; day_index: number; start_time: string; end_time: string; description: string | null };
-type Values = { title: string; description: string | null; days: number; cover_image: string | null; stops: Stop[] };
+import type { ItineraryInput } from "@/server/admin/itineraries";
 
-const EMPTY: Values = { title: "", description: null, days: 1, cover_image: null, stops: [] };
+type Stop = ItineraryInput["stops"][number];
+
+const EMPTY: ItineraryInput = { title: "", description: null, days: 1, cover_image: null, published: false, audience: null, duration_label: null, stops: [] };
 
 export function ItineraryForm({
   initial,
+  places,
   action,
 }: {
-  initial?: Values;
+  initial?: ItineraryInput;
+  places: { id: number; name: string }[];
   action: (prev: ActionState, form: FormData) => Promise<ActionState>;
 }) {
-  const [v, setV] = useState<Values>(initial ?? EMPTY);
+  const [v, setV] = useState<ItineraryInput>(initial ?? EMPTY);
   const [state, formAction] = useActionState(action, initialState);
   const err = (k: string) => state.fieldErrors?.[k];
 
@@ -35,7 +38,7 @@ export function ItineraryForm({
     setV((x) => {
       const last = x.stops.filter((s) => s.day_index === day).at(-1);
       const start = last?.end_time ?? "09:00";
-      return { ...x, stops: [...x.stops, { title: "", day_index: day, start_time: start, end_time: addHour(start), description: null }] };
+      return { ...x, stops: [...x.stops, { title: "", day_index: day, start_time: start, end_time: addHour(start), description: null, activity_id: null, activity_link_manual: false }] };
     });
 
   const removeDay = (day: number) =>
@@ -59,6 +62,16 @@ export function ItineraryForm({
           <Field label="Immagine di copertina (URL)" error={err("cover_image")}>
             <input value={v.cover_image ?? ""} onChange={(e) => setV({ ...v, cover_image: e.target.value })} className={inputClass} />
           </Field>
+          <Field label="Pubblico" hint="Ad esempio famiglie o coppie" error={err("audience")}>
+            <input maxLength={120} value={v.audience ?? ""} onChange={(e) => setV({ ...v, audience: e.target.value })} className={inputClass} />
+          </Field>
+          <Field label="Durata da mostrare" hint="Ad esempio mezza giornata" error={err("duration_label")}>
+            <input maxLength={120} value={v.duration_label ?? ""} onChange={(e) => setV({ ...v, duration_label: e.target.value })} className={inputClass} />
+          </Field>
+          <label className="flex items-center gap-2 text-sm font-medium md:col-span-2">
+            <input type="checkbox" checked={v.published} onChange={(e) => setV({ ...v, published: e.target.checked })} />
+            Pubblica su mappa e assistente
+          </label>
           <Field label="Descrizione" className="md:col-span-2">
             <textarea value={v.description ?? ""} onChange={(e) => setV({ ...v, description: e.target.value })} rows={3} className={inputClass} />
           </Field>
@@ -98,6 +111,17 @@ export function ItineraryForm({
                     <div className="flex items-end">
                       <Button size="sm" variant="danger" onClick={() => setV((x) => ({ ...x, stops: x.stops.filter((_, j) => j !== i) }))}>Rimuovi</Button>
                     </div>
+                    <Field label="Attività collegata" error={err(`stops.${i}.activity_id`)} className="md:col-span-4">
+                      <select className={inputClass} value={s.activity_link_manual ? s.activity_id ?? "none" : "auto"}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          updateStop(i, { activity_link_manual: value !== "auto", activity_id: Number(value) || null });
+                        }}>
+                        <option value="auto">Automatica per titolo{s.activity_id && !s.activity_link_manual ? ` · ${places.find(({ id }) => id === s.activity_id)?.name ?? ""}` : ""}</option>
+                        <option value="none">Nessun collegamento</option>
+                        {places.map(({ id, name }) => <option key={id} value={id}>{name} · #{id}</option>)}
+                      </select>
+                    </Field>
                     <textarea
                       value={s.description ?? ""}
                       onChange={(e) => updateStop(i, { description: e.target.value })}
