@@ -37,7 +37,7 @@ export default async function ForBusinesses() {
               Con Taoleia la tua attività appare al momento giusto, con foto, audioguida, mappa e prenotazione diretta.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <a href="#contatto" className="rounded-full bg-terracotta-500 px-6 py-3 font-medium text-white transition hover:bg-terracotta-600">
+              <a href="#contatto" className="rounded-full bg-terracotta-600 px-6 py-3 font-medium text-white transition hover:bg-terracotta-700">
                 Voglio entrare in Taoleia
               </a>
               <Link href="/" className="rounded-full px-6 py-3 font-medium text-sand-50 ring-1 ring-sand-50/30 transition hover:bg-sand-50/10">
@@ -51,7 +51,7 @@ export default async function ForBusinesses() {
               <img src="/taoleia-rest.webp" alt="Taoleia, la concierge virtuale di Taormina" className="aspect-[4/5] w-full object-cover object-top" />
             </div>
             <div className="absolute -bottom-6 -left-6 max-w-[15rem] rounded-2xl bg-sand-50 p-4 text-lagoon-900 shadow-xl">
-              <p className="text-xs text-lagoon-700/70">Un turista chiede</p>
+              <p className="text-xs text-lagoon-700">Un turista chiede</p>
               <p className="font-medium">«Dove posso cenare stasera con vista sul mare?»</p>
             </div>
           </div>
@@ -77,7 +77,7 @@ export default async function ForBusinesses() {
             <div key={label}>
               <dt className="sr-only">{label}</dt>
               <dd className="font-display text-3xl text-lagoon-900 sm:text-4xl">{value}</dd>
-              <dd className="mt-1 text-sm text-lagoon-700/70">{label}</dd>
+              <dd className="mt-1 text-sm text-lagoon-700">{label}</dd>
             </div>
           ))}
         </dl>
@@ -93,7 +93,7 @@ export default async function ForBusinesses() {
             ["Il cliente arriva", "Ti chiama, ti raggiunge con le indicazioni o prenota direttamente dalla chat. Tu ricevi la richiesta per email e nella tua area riservata."],
           ].map(([title, text], i) => (
             <li key={title} className="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-lagoon-900/5">
-              <span className="grid size-10 place-items-center rounded-full bg-terracotta-500 font-display text-lg text-white">{i + 1}</span>
+              <span className="grid size-10 place-items-center rounded-full bg-terracotta-600 font-display text-lg text-white">{i + 1}</span>
               <h3 className="mt-4 text-lg font-semibold">{title}</h3>
               <p className="mt-2 text-lagoon-800">{text}</p>
             </li>
@@ -174,7 +174,7 @@ export default async function ForBusinesses() {
                     </li>
                   ))}
                 </ul>
-                <p className={`mt-6 text-sm ${plan.featured ? "text-sand-100/70" : "text-lagoon-700/70"}`}>Prezzo su richiesta, in base alla durata.</p>
+                <p className={`mt-6 text-sm ${plan.featured ? "text-sand-100/70" : "text-lagoon-700"}`}>Prezzo su richiesta, in base alla durata.</p>
               </div>
             ))}
           </div>
@@ -190,7 +190,7 @@ export default async function ForBusinesses() {
         </div>
       </section>
 
-      <footer className="border-t border-lagoon-900/10 py-8 text-center text-sm text-lagoon-700/70">
+      <footer className="border-t border-lagoon-900/10 py-8 text-center text-sm text-lagoon-700">
         Taoleia · That&apos;s Taormina · <Link href="/" className="hover:underline">Prova Taoleia</Link> ·{" "}
         <Link href="/come-funziona" className="hover:underline">Come sceglie Taoleia</Link> ·{" "}
         <Link href="/termini-partner" className="hover:underline">Condizioni per i partner</Link> ·{" "}

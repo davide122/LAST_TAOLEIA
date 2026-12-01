@@ -45,7 +45,7 @@ export function NewsletterForm({ lang }: { lang: Lang }) {
       <button
         type="submit"
         disabled={status === "sending"}
-        className="h-12 w-full rounded-full bg-terracotta-500 font-medium text-white transition hover:bg-terracotta-600 disabled:opacity-50"
+        className="h-12 w-full rounded-full bg-terracotta-600 font-medium text-white transition hover:bg-terracotta-700 disabled:opacity-50"
       >
         {status === "sending" ? t.sending : t.subscribe}
       </button>
@@ -71,7 +71,7 @@ export function ConfirmButton({ token, lang }: { token: string; lang: Lang }) {
       type="button"
       disabled={pending}
       onClick={() => startTransition(async () => setResult(await confirmAction(token)))}
-      className="h-12 w-full rounded-full bg-terracotta-500 font-medium text-white transition hover:bg-terracotta-600 disabled:opacity-50"
+      className="h-12 w-full rounded-full bg-terracotta-600 font-medium text-white transition hover:bg-terracotta-700 disabled:opacity-50"
     >
       {pending ? "…" : t.confirm}
     </button>

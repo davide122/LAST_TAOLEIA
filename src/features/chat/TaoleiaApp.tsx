@@ -209,7 +209,7 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
             {chat.messages.map((m) => {
               if (m.role === "user") {
                 return (
-                  <p key={m.id} className="ml-auto w-fit max-w-[85%] rounded-3xl rounded-br-md bg-terracotta-500 px-4 py-2.5 text-white">
+                  <p key={m.id} className="ml-auto w-fit max-w-[85%] rounded-3xl rounded-br-md bg-terracotta-600 px-4 py-2.5 text-white">
                     {m.text}
                   </p>
                 );

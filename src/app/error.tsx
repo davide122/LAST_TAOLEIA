@@ -17,7 +17,7 @@ export default function ErrorPage({ error, retry }: { error: unknown; retry: () 
         <p className="text-sand-100/80">Riprova tra un istante: di solito basta.</p>
         <p lang="en" className="text-sm text-sand-100/60">Something went wrong. Please try again in a moment.</p>
         <div className="flex flex-wrap justify-center gap-3">
-          <button type="button" onClick={() => retry()} className="rounded-full bg-terracotta-500 px-6 py-3 font-medium text-white transition hover:bg-terracotta-600">
+          <button type="button" onClick={() => retry()} className="rounded-full bg-terracotta-600 px-6 py-3 font-medium text-white transition hover:bg-terracotta-700">
             Riprova
           </button>
           <Link href="/" className="rounded-full px-6 py-3 font-medium ring-1 ring-sand-50/30 transition hover:bg-sand-50/10">

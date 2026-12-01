@@ -10,7 +10,7 @@ export default function Offline() {
         <p lang="it">Sei offline. Taoleia ha bisogno di internet per risponderti: riprova appena torna il segnale.</p>
         <p lang="en" className="text-sand-100/70">You&apos;re offline. Taoleia needs a connection to answer: try again once you&apos;re back online.</p>
         {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- a full reload is the point: client navigation cannot work offline */}
-        <a href="/" className="inline-block rounded-full bg-terracotta-500 px-6 py-3 font-medium text-white">Riprova · Retry</a>
+        <a href="/" className="inline-block rounded-full bg-terracotta-600 px-6 py-3 font-medium text-white">Riprova · Retry</a>
       </div>
     </main>
   );

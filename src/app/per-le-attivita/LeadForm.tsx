@@ -73,11 +73,11 @@ export function LeadForm() {
         <input name="email" type="email" required maxLength={254} className={input} autoComplete="email" />
       </label>
       <label>
-        <span className="text-sm font-medium">Telefono <span className="text-lagoon-700/60">(facoltativo)</span></span>
+        <span className="text-sm font-medium">Telefono <span className="text-lagoon-700">(facoltativo)</span></span>
         <input name="phone" type="tel" maxLength={50} className={input} autoComplete="tel" />
       </label>
       <label className="sm:col-span-2">
-        <span className="text-sm font-medium">Raccontaci qualcosa <span className="text-lagoon-700/60">(facoltativo)</span></span>
+        <span className="text-sm font-medium">Raccontaci qualcosa <span className="text-lagoon-700">(facoltativo)</span></span>
         <textarea name="message" rows={4} maxLength={2000} className={input} />
       </label>
       {/* Honeypot for bots: hidden from people and assistive tech. */}
@@ -93,7 +93,7 @@ export function LeadForm() {
         <button
           type="submit"
           disabled={status === "sending"}
-          className="w-full rounded-full bg-terracotta-500 px-6 py-4 font-medium text-white transition hover:bg-terracotta-600 disabled:opacity-50 sm:w-auto"
+          className="w-full rounded-full bg-terracotta-600 px-6 py-4 font-medium text-white transition hover:bg-terracotta-700 disabled:opacity-50 sm:w-auto"
         >
           {status === "sending" ? "Invio…" : "Contattatemi"}
         </button>

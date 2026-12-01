@@ -13,7 +13,8 @@
   --color-terracotta-700: #963e12;
   --color-terracotta-400: #f08a4d;
   --color-terracotta-500: #e3742e;
-  --color-terracotta-600: #c45e1f;
+  --color-terracotta-600: #ad521a; /* AA contrast on sand backgrounds and under white text */
+  --color-terracotta-700: #8f4314;
 
   --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;

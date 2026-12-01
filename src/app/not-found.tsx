@@ -10,7 +10,7 @@ export default function NotFound() {
           Anche a Taormina capita di perdersi tra i vicoli. La pagina che cerchi non esiste, ma Taoleia sa dove portarti.
         </p>
         <p lang="en" className="text-sm text-sand-100/60">This page does not exist. Taoleia knows where to take you.</p>
-        <Link href="/" className="inline-block rounded-full bg-terracotta-500 px-6 py-3 font-medium text-white transition hover:bg-terracotta-600">
+        <Link href="/" className="inline-block rounded-full bg-terracotta-600 px-6 py-3 font-medium text-white transition hover:bg-terracotta-700">
           Torna da Taoleia
         </Link>
       </div>

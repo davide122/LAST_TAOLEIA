@@ -259,7 +259,7 @@ function ActionLink({ href, label, primary, grow }: { href: string; label: strin
       {...(external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
       className={`rounded-full px-4 py-2.5 text-center text-sm font-medium transition ${grow ? "flex-1" : ""} ${
         primary
-          ? "bg-terracotta-500 text-white hover:bg-terracotta-600"
+          ? "bg-terracotta-600 text-white hover:bg-terracotta-700"
           : "border border-lagoon-900/15 text-lagoon-900 hover:bg-lagoon-900/5"
       }`}
     >
