@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { STRINGS, type Lang } from "@/lib/i18n";
 import type { ActivityCard, ChatEvent, VisitorItinerary } from "@/lib/types";
 import { takeSentences } from "./sentences";
+import { currentSource } from "./source";
 
 export type ChatMessage =
   | { id: string; role: "user"; text: string }
@@ -101,6 +102,7 @@ export function useChat(opts: {
           sessionId: session.sessionId,
           responseId: session.responseId || undefined,
           note: session.note || undefined,
+          source: currentSource(),
         }),
         signal: controller.signal,
       });

@@ -15,6 +15,7 @@ import { LanguageGate, LanguageSelect } from "./LanguagePicker";
 import { MessageText } from "./MessageText";
 import { useChat } from "./useChat";
 import { speakable, useVoice } from "./useVoice";
+import { captureSource } from "./source";
 import { textFingerprint } from "@/lib/hash";
 import type { ActivityCard } from "@/lib/types";
 
@@ -31,7 +32,15 @@ function guideUrl(card: ActivityCard): string | undefined {
   return `/api/tts/guide?id=${card.id}&lang=${card.lang}&v=${textFingerprint(text)}`;
 }
 
-export function TaoleiaApp() {
+/** Inactivity after which a totem starts over for the next guest. */
+const KIOSK_IDLE_MS = 90_000;
+
+/**
+ * The visitor app. `kiosk`: a fixed tablet at a hotel desk or info point; it
+ * starts over by itself after a while without touches, and keeps visitors
+ * inside the experience. `source`: who placed the QR code or the totem.
+ */
+export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?: string } = {}) {
   const [storedLang, setStoredLang] = useLocalSetting(LANG_KEY);
   const lang: Lang = isLang(storedLang) ? storedLang : "it";
   // undefined = still hydrating; null = first visit, ask for a language.
@@ -57,6 +66,37 @@ export function TaoleiaApp() {
     const text = STRINGS[l].welcome;
     voice.speak(text, l, "reply", false, `/api/tts/welcome?lang=${l}&v=${textFingerprint(speakable(text))}`);
   };
+
+  // Attribute this visit to the QR code or totem that brought it.
+  useEffect(() => captureSource(source), [source]);
+
+  // Totem: start over for the next guest after a period without touches.
+  // Live state is read through refs so the timer is created once, not on every render.
+  const live = useRef({ voice, chat });
+  useEffect(() => {
+    live.current = { voice, chat };
+  });
+  useEffect(() => {
+    if (!kiosk) return;
+    let lastTouch = Date.now();
+    const touch = () => (lastTouch = Date.now());
+    const events = ["pointerdown", "keydown", "touchstart"] as const;
+    events.forEach((e) => window.addEventListener(e, touch, { passive: true }));
+    const timer = window.setInterval(() => {
+      const { voice: v, chat: c } = live.current;
+      if (v.speaking || c.busy) return touch();
+      if (Date.now() - lastTouch < KIOSK_IDLE_MS) return;
+      v.stop();
+      c.reset();
+      setTab("chat");
+      setStoredLang(""); // back to the language choice, the totem's welcome screen
+      touch();
+    }, 5_000);
+    return () => {
+      window.clearInterval(timer);
+      events.forEach((e) => window.removeEventListener(e, touch));
+    };
+  }, [kiosk, setStoredLang]);
 
   const changeLanguage = (l: Lang) => {
     if (l === lang) return;
@@ -227,12 +267,14 @@ export function TaoleiaApp() {
                     {s}
                   </button>
                 ))}
-                <Link
-                  href={`/newsletter?lang=${lang}`}
-                  className="rounded-full px-4 py-2 text-sm text-sand-100/70 underline-offset-4 hover:text-sand-50 hover:underline"
-                >
-                  {NEWSLETTER[lang].cta} →
-                </Link>
+                {!kiosk && (
+                  <Link
+                    href={`/newsletter?lang=${lang}`}
+                    className="rounded-full px-4 py-2 text-sm text-sand-100/70 underline-offset-4 hover:text-sand-50 hover:underline"
+                  >
+                    {NEWSLETTER[lang].cta} →
+                  </Link>
+                )}
               </div>
             )}
             <div ref={endRef} />
