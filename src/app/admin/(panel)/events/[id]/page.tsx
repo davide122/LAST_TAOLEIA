@@ -27,7 +27,13 @@ export default async function EditEventPage({ params }: PageProps<"/admin/events
       {actor.role === "admin" && <ActionButton action={deleteEventAction.bind(null, id)} variant="danger"
         confirm={`Eliminare “${event.title}”?`}>Elimina</ActionButton>}
     </div>} />
-    <div className="mb-4"><Badge tone={event.published ? "good" : "warn"}>{event.published ? "Pubblicato" : "Bozza"}</Badge></div>
+    <div className="mb-4 flex flex-wrap items-center gap-2">
+      <Badge tone={event.published ? "good" : "warn"}>{event.published ? "Pubblicato" : "Bozza"}</Badge>
+      {event.source_url && <span className="text-sm text-lagoon-700">
+        Trovato nella rassegna stampa ({event.source_name}): <a href={event.source_url} target="_blank" rel="noopener noreferrer"
+          className="font-medium text-terracotta-600 underline">verifica data e orario sulla fonte ↗</a>
+      </span>}
+    </div>
     <EventForm event={event} activities={activities} />
     {Object.keys(event.translations ?? {}).length > 0 && <div className="mt-4">
       <Panel title="Traduzioni">

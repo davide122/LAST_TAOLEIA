@@ -13,6 +13,7 @@ const NAV = [
   { href: "/admin/keywords", label: "Categorie e parole chiave" },
   { href: "/admin/itineraries", label: "Itinerari" },
   { href: "/admin/events", label: "Agenda eventi" },
+  { href: "/admin/feeds", label: "Rassegna stampa" },
   { href: "/admin/qr", label: "QR code e sorgenti" },
   { href: "/admin/conversations", label: "Conversazioni" },
   { href: "/admin/newsletter", label: "Newsletter" },

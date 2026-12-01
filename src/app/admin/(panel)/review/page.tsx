@@ -8,7 +8,7 @@ import { bulkApproveAction, publishArchivedDraftAction, reviewEntryAction } from
 
 const entities: Record<string, string> = {
   activity: "Attività", payment: "Pagamento", itinerary: "Itinerario",
-  event: "Evento", offer: "Offerta", source: "Sorgente QR",
+  event: "Evento", offer: "Offerta", source: "Sorgente QR", feed: "Fonte notizie",
   keyword: "Parola chiave", category: "Categoria", admin: "Account backoffice",
 };
 

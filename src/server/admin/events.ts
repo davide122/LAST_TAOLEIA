@@ -37,6 +37,7 @@ export function listAgenda() {
   return query<{
     id: number; title: string; category: string; starts_at: string; ends_at: string | null;
     venue_name: string | null; activity_name: string | null; published: boolean; sponsored: boolean;
+    source_name: string | null;
     section: "today" | "week" | "later" | "past";
   }>(
     `WITH calendar AS (
@@ -44,7 +45,7 @@ export function listAgenda() {
               date_trunc('week', now() AT TIME ZONE 'Europe/Rome') + interval '1 week' AS next_week
      )
      SELECT e.id::int, e.title, e.category, e.starts_at::text, e.ends_at::text, e.venue_name,
-            a.name AS activity_name, e.published, e.sponsored,
+            a.name AS activity_name, e.published, e.sponsored, e.source_name,
             CASE WHEN COALESCE(e.ends_at, e.starts_at) < today::timestamp AT TIME ZONE 'Europe/Rome' THEN 'past'
                  WHEN e.starts_at < (today + 1)::timestamp AT TIME ZONE 'Europe/Rome' THEN 'today'
                  WHEN e.starts_at < next_week AT TIME ZONE 'Europe/Rome' THEN 'week'
@@ -56,12 +57,13 @@ export function listAgenda() {
 
 export type EventRecord = {
   id: number; published: boolean; translations: EditorialTranslations;
+  source_name: string | null; source_url: string | null;
 } & EventInput;
 
 export function getEvent(id: number) {
   return queryOne<EventRecord>(
     `SELECT id::int, title, description, category, venue_name, activity_id::int, address, latitude::float8, longitude::float8, image_url,
-            ticket_url, price_label, published, sponsored, translations,
+            ticket_url, price_label, published, sponsored, translations, source_name, source_url,
             to_char(starts_at AT TIME ZONE 'Europe/Rome', 'YYYY-MM-DD"T"HH24:MI') AS starts_at,
             to_char(ends_at AT TIME ZONE 'Europe/Rome', 'YYYY-MM-DD"T"HH24:MI') AS ends_at
        FROM taormina_events WHERE id = $1`, [id],

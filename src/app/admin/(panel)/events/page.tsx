@@ -28,6 +28,7 @@ export default async function EventsPage() {
               </div>
               <div className="flex gap-2">
                 {event.sponsored && <Badge>Sponsorizzato</Badge>}
+                {event.source_name && <Badge>Da {event.source_name}</Badge>}
                 <Badge tone={event.published ? "good" : "warn"}>{event.published ? "Pubblicato" : "Bozza"}</Badge>
               </div>
             </li>)}

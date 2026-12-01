@@ -19,6 +19,7 @@ type UpcomingEventRow = {
   ticket_url: string | null;
   price_label: string | null;
   sponsored: boolean;
+  source_name: string | null;
   translations: EditorialTranslations | null;
 };
 
@@ -32,7 +33,7 @@ export async function listUpcomingEvents({ lang, from, to, category, limit }: {
   const rows = await query<UpcomingEventRow>(
     `SELECT e.id::int, e.title, e.description, e.category, e.starts_at, e.ends_at, e.venue_name,
             a.id AS activity_id, e.address, e.latitude::float8, e.longitude::float8, e.image_url, e.ticket_url, e.price_label,
-            e.sponsored, e.translations
+            e.sponsored, e.source_name, e.translations
        FROM taormina_events e LEFT JOIN activities a ON a.id = e.activity_id AND a.published
       WHERE e.published AND e.starts_at >= $1::timestamptz AND e.starts_at < $2::timestamptz
         AND ($3::text IS NULL OR lower(e.category) = lower($3))

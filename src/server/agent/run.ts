@@ -209,7 +209,7 @@ async function executeTool(call: FunctionCall, lang: Lang, callbacks: AgentCallb
           category: e.category,
           price: e.price_label,
           place_id: e.activity_id,
-          description: e.description?.slice(0, 200) ?? null,
+          description: e.description?.slice(0, 200) ?? null, source: e.source_name,
         })),
       };
     }
