@@ -11,8 +11,8 @@ export function SourceStats({ sources, showUrls = false }: { sources: TrafficSta
         <Link className="font-semibold hover:underline" href={`/admin/qr/${source.id}`}>{source.name}</Link>
         <p className="text-sm text-lagoon-700">{sourceKinds[source.kind]}{source.activity_name && ` · ${source.activity_name}`}</p>
         {showUrls && <div className="mt-1 flex flex-wrap gap-x-3 text-sm">
-          <a className="break-all underline" href={sourceUrl(source.slug)} target="_blank" rel="noreferrer">Apri link visitatori ↗</a>
-          <a className="break-all underline" href={sourceUrl(source.slug, true)} target="_blank" rel="noreferrer">Apri link totem ↗</a>
+          <a className="break-all underline" href={sourceUrl(source.slug)} target="_blank" rel="noreferrer">{`/?src=${source.slug}`} ↗</a>
+          <a className="break-all underline" href={sourceUrl(source.slug, true)} target="_blank" rel="noreferrer">{`/totem?src=${source.slug}`} ↗</a>
         </div>}
       </div>
       <dl className="grid grid-cols-3 gap-2 text-sm tabular-nums">

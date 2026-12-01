@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requireAdminPage } from "@/server/auth/guard";
-import { LeadFilters, leadStatusLabels, listAdminLeads } from "@/server/admin/leads";
+import { EntityId } from "@/server/admin/validation";
+import { LeadFilters, leadStatusLabels, listAdminLeads, wonLeadPrefill } from "@/server/admin/leads";
 import { ActionButton } from "@/features/admin/forms";
 import { Badge, ButtonLink, EmptyState, formatDate, inputClass, PageHeader, Panel } from "@/features/admin/ui";
 import { LeadNotes } from "./LeadNotes";
@@ -8,11 +9,17 @@ import { updateLeadAction } from "./actions";
 
 export default async function LeadsPage({ searchParams }: PageProps<"/admin/leads">) {
   await requireAdminPage("admin");
-  const filters = LeadFilters.parse(await searchParams);
-  const rows = await listAdminLeads(filters);
+  const params = await searchParams;
+  const filters = LeadFilters.parse(params);
+  const wonId = typeof params.acquisita === "string" ? EntityId.safeParse(Number(params.acquisita)).data : undefined;
+  const [rows, won] = await Promise.all([listAdminLeads(filters), wonId ? wonLeadPrefill(wonId) : undefined]);
   const pageLink = (page: number) => `/admin/leads?${new URLSearchParams({ q: filters.q, status: filters.status ?? "", page: String(page) })}`;
   return <>
     <PageHeader title="Richieste attività" />
+    {won && <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-emerald-50 p-4">
+      <p className="font-semibold">{won.name} · Richiesta acquisita</p>
+      <ButtonLink href={`/admin/activities/new?lead=${wonId}`} variant="accent">Crea attività</ButtonLink>
+    </div>}
     <form className="mb-5 flex flex-wrap items-end gap-3" role="search">
       <label className="grid gap-1 text-sm">Cerca
         <input className={inputClass} name="q" defaultValue={filters.q} maxLength={200} placeholder="Attività, contatto o email" />

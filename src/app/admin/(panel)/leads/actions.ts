@@ -1,5 +1,6 @@
 "use server";
 
+import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireAdminAction } from "@/server/auth/guard";
 import { LeadUpdate, updateLead } from "@/server/admin/leads";
@@ -12,6 +13,7 @@ export async function updateLeadAction(id: number, values: unknown): Promise<Act
   if (!parsed.success) return invalid(parsed.error);
   if (!await updateLead(EntityId.parse(id), parsed.data)) return { ok: false, message: "Richiesta non trovata." };
   revalidatePath("/admin", "layout");
+  if (parsed.data.status === "won") redirect(`/admin/leads?status=won&acquisita=${id}`);
   return { ok: true, message: "Richiesta aggiornata." };
 }
 
