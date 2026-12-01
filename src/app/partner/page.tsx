@@ -1,6 +1,9 @@
+import { randomUUID } from "node:crypto";
+import { PartnerOfferRedemption } from "@/features/partner/OfferRedemption";
+import { listPartnerOffers } from "@/server/partner/offers";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { ButtonLink, formatCalendarDate, formatMoney, Panel } from "@/features/admin/ui";
+import { ButtonLink, formatCalendarDate, formatDate, formatMoney, Panel } from "@/features/admin/ui";
 import { BookingList } from "@/features/partner/BookingList";
 import { PartnerLogout } from "@/features/partner/Logout";
 import { WeeklyOpens } from "@/features/partner/WeeklyOpens";
@@ -21,9 +24,9 @@ export default async function PartnerPage({ searchParams }: PageProps<"/partner"
   const period = periodChoice.parse(params.period);
   const filters = BookingFilters.parse(params);
   const today = dateInRome();
-  const [stats, position, questions, sponsorship, settings, bookings] = await Promise.all([
+  const [stats, position, questions, sponsorship, settings, bookings, offers] = await Promise.all([
     getPartnerStats(session, period, today), getPartnerPosition(session, today), getPartnerQuestions(session),
-    getPartnerSponsorship(session, today), getPartnerSettings(), listPartnerBookings(session, filters),
+    getPartnerSponsorship(session, today), getPartnerSettings(), listPartnerBookings(session, filters), listPartnerOffers(session),
   ]);
   if (!sponsorship) notFound();
 
@@ -91,6 +94,23 @@ export default async function PartnerPage({ searchParams }: PageProps<"/partner"
         </div>
       </div>
       <BookingList filters={filters} rows={bookings} period={period} />
+      <section id="offerte">
+        <Panel title="Offerte esclusive">
+          {!offers.length && <p className="text-sm text-lagoon-700">Non hai ancora offerte.</p>}
+          <ul className="divide-y divide-lagoon-900/10">
+            {offers.map((offer) => <li key={offer.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+              <div>
+                <h3 className="font-semibold">{offer.title}</h3>
+                {offer.description && <p className="text-sm">{offer.description}</p>}
+                <p className="text-sm">Codice <strong>{offer.code}</strong> · Dal {formatDate(offer.valid_from)} al {formatDate(offer.valid_to)}</p>
+                <p className="text-sm">{offer.redemptions}{offer.max_redemptions !== null ? ` / ${offer.max_redemptions}` : ""} utilizzi registrati</p>
+              </div>
+              {offer.redeemable ? <PartnerOfferRedemption id={offer.id} key={offer.redemptions} requestKey={randomUUID()} />
+                : <span className="text-sm text-lagoon-700">Non utilizzabile</span>}
+            </li>)}
+          </ul>
+        </Panel>
+      </section>
       <Panel title="Cosa chiedono i visitatori">
         {questions.length ? <>
           <p className="mb-3 text-sm text-lagoon-700">Ultime domande prima dell’apertura della scheda. Le parti oscurate sono indicate con «…».</p>

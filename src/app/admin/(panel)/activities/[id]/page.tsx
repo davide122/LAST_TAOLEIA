@@ -1,3 +1,5 @@
+import { listActivityOffers } from "@/server/admin/offers";
+import { OffersPanel } from "../OffersPanel";
 import { listPartnerAccounts } from "@/server/partner/accounts";
 import { PartnerAccounts } from "../PartnerAccounts";
 import { cloudinaryConfigured } from "@/server/activities/cloudinary";
@@ -23,7 +25,7 @@ import { deleteActivityAction, duplicateActivityAction, saveActivityAction } fro
 
 const sections = [
   ["info", "Info"], ["contenuti", "Contenuti"], ["dettagli", "Dettagli pratici"], ["immagini", "Immagini"],
-  ["traduzioni", "Traduzioni"], ["cronologia", "Cronologia"], ["sponsorizzazione", "Sponsorizzazione"], ["statistiche", "Statistiche"], ["account-partner", "Account partner"],
+  ["traduzioni", "Traduzioni"], ["offerte-esclusive", "Offerte esclusive"], ["cronologia", "Cronologia"], ["sponsorizzazione", "Sponsorizzazione"], ["statistiche", "Statistiche"], ["account-partner", "Account partner"],
 ];
 
 export default async function EditActivityPage({ params, searchParams }: PageProps<"/admin/activities/[id]">) {
@@ -33,11 +35,11 @@ export default async function EditActivityPage({ params, searchParams }: PagePro
   const today = dateInRome();
   const sp = await searchParams;
   const before = AuditId.safeParse(sp.cronologiaPrima).data;
-  const [activity, translations, categories, stats, sponsorship, accounts, authorship, history] = await Promise.all([
+  const [activity, translations, categories, stats, sponsorship, accounts, authorship, history, offers] = await Promise.all([
     getActivity(id), getTranslations(id), listCategories(), getActivityStats(id, today),
     role === "admin" ? getActivitySponsorship(id, today) : null,
     role === "admin" ? listPartnerAccounts(id) : null, activityAuthorship(id),
-    role === "admin" ? activityHistory(id, before) : null,
+    role === "admin" ? activityHistory(id, before) : null, listActivityOffers(id),
   ]);
   if (!activity) notFound();
 
@@ -83,6 +85,7 @@ export default async function EditActivityPage({ params, searchParams }: PagePro
           </Panel>
         </div>}
         <div id="traduzioni" className="scroll-mt-4"><TranslationsPanel activityId={id} kind={activity.kind} translations={translations} /></div>
+        <OffersPanel activityId={id} offers={offers} canDelete={role === "admin"} />
         {history && <ActivityHistory activityId={id} history={history} older={Boolean(before)} />}
         {sponsorship && <SponsorshipPanel activityId={id} today={today} data={sponsorship} />}
         {accounts && <PartnerAccounts activityId={id} accounts={accounts} />}
