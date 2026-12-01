@@ -1,55 +1,60 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getActivity, getTranslations, listCategories } from "@/server/admin/activities";
-import { PaymentReferenceId } from "@/server/admin/sponsorship";
+import { EntityId } from "@/server/admin/validation";
+import { getActivityStats } from "@/server/admin/reports";
+import { getActivitySponsorship } from "@/server/admin/sponsorship";
+import { dateInRome } from "@/server/sponsorship/dates";
 import { requireAdminPage } from "@/server/auth/guard";
 import { ActionButton } from "@/features/admin/forms";
-import { Notice, PageHeader } from "@/features/admin/ui";
+import { ActivityStatistics } from "@/features/admin/ActivityStatistics";
+import { ButtonLink, Notice, PageHeader } from "@/features/admin/ui";
 import { ActivityForm } from "../ActivityForm";
 import { SponsorshipPanel } from "../SponsorshipPanel";
 import { TranslationsPanel } from "../TranslationsPanel";
-import { deleteActivityAction, saveActivityAction } from "../actions";
+import { deleteActivityAction, duplicateActivityAction, saveActivityAction } from "../actions";
+
+const sections = [
+  ["info", "Info"], ["contenuti", "Contenuti"], ["dettagli", "Dettagli pratici"], ["immagini", "Immagini"],
+  ["traduzioni", "Traduzioni"], ["sponsorizzazione", "Sponsorizzazione"], ["statistiche", "Statistiche"],
+];
 
 export default async function EditActivityPage({ params, searchParams }: PageProps<"/admin/activities/[id]">) {
-  await requireAdminPage();
-  const id = Number((await params).id);
-  if (!PaymentReferenceId.safeParse(id).success) notFound();
-  const [activity, translations, categories, sp] = await Promise.all([
-    getActivity(id),
-    getTranslations(id),
-    listCategories(),
-    searchParams,
+  const { role } = await requireAdminPage();
+  const id = EntityId.safeParse(Number((await params).id)).data;
+  if (!id) notFound();
+  const today = dateInRome();
+  const [activity, translations, categories, stats, sponsorship, sp] = await Promise.all([
+    getActivity(id), getTranslations(id), listCategories(), getActivityStats(id, today),
+    role === "admin" ? getActivitySponsorship(id, today) : null, searchParams,
   ]);
   if (!activity) notFound();
 
   return (
     <>
       <Link href="/admin/activities" className="text-sm text-lagoon-700 hover:underline">← Attività</Link>
-      <PageHeader
-        title={activity.name}
-        subtitle={activity.category ?? "Senza categoria"}
-        actions={
-          <ActionButton
-            action={deleteActivityAction.bind(null, id)}
-            confirm={`Eliminare definitivamente "${activity.name}" con immagini, traduzioni e pagamenti?`}
-            variant="danger"
-            size="md"
-            pendingLabel="Eliminazione…"
-          >
-            Elimina
-          </ActionButton>
-        }
-      />
-      {sp.created && (
-        <div className="mb-4">
-          <Notice tone="success">Attività creata. Ora puoi registrare un pagamento e generare le traduzioni.</Notice>
+      <PageHeader title={activity.name} subtitle={activity.category ?? "Senza categoria"} actions={
+        <div className="flex flex-wrap gap-2">
+          <ActionButton action={duplicateActivityAction.bind(null, id)} size="md" pendingLabel="Duplicazione…"
+            leavesPage confirm={`Creare una copia di “${activity.name}” con immagini e traduzioni?`}>Duplica</ActionButton>
+          {role === "admin" && <ActionButton action={deleteActivityAction.bind(null, id)} leavesPage
+            confirm={`Eliminare definitivamente “${activity.name}” con immagini, traduzioni e pagamenti?`}
+            variant="danger" size="md" pendingLabel="Eliminazione…">Elimina</ActionButton>}
         </div>
-      )}
-      <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
-        <ActivityForm key={JSON.stringify(activity)} initial={activity} categories={categories} action={saveActivityAction.bind(null, id)} />
-        <div className={`min-w-0 space-y-6 xl:self-start ${sp.created ? "order-first xl:order-none" : ""}`}>
-          <SponsorshipPanel activityId={id} />
-          <TranslationsPanel activityId={id} translations={translations} />
+      } />
+      {sp.created && <div className="mb-4"><Notice tone="success">Attività creata.</Notice></div>}
+      {sp.duplicated && <div className="mb-4"><Notice tone="success">Copia creata. Rivedi il nome prima di salvare.</Notice></div>}
+      <nav aria-label="Sezioni della scheda" className="mb-5 flex flex-wrap gap-2">
+        {sections.filter(([key]) => key !== "sponsorizzazione" || sponsorship).map(([key, label]) => (
+          <a key={key} href={`#${key}`} className="rounded-full bg-white px-3 py-1.5 text-sm ring-1 ring-lagoon-900/10 hover:bg-sand-50">{label}</a>
+        ))}
+      </nav>
+      <div className="space-y-6">
+        <ActivityForm key={id} initial={activity} categories={categories} action={saveActivityAction.bind(null, id)} />
+        <div id="traduzioni" className="scroll-mt-4"><TranslationsPanel activityId={id} translations={translations} /></div>
+        {sponsorship && <SponsorshipPanel activityId={id} today={today} data={sponsorship} />}
+        <div id="statistiche" className="scroll-mt-4">
+          <ActivityStatistics stats={stats} report={role === "admin" && <ButtonLink href={`/admin/activities/${id}/report`} prefetch={false}>Report per il partner</ButtonLink>} />
         </div>
       </div>
     </>

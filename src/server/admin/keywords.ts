@@ -11,16 +11,23 @@ export type KeywordGroup = {
   keywords: { id: number; keyword: string; translations: Partial<Record<Lang, string>> }[];
 };
 
-export async function listKeywordGroups(): Promise<KeywordGroup[]> {
+export async function listKeywordGroups(category?: string): Promise<KeywordGroup[]> {
   const [keywords, kwTranslations, catTranslations] = await Promise.all([
     query<{ id: number; keyword: string; category: string }>(
-      `SELECT id, keyword, category FROM keywords WHERE keyword <> '' AND category <> '' ORDER BY category, keyword`,
+      `SELECT id, keyword, category FROM keywords WHERE keyword <> '' AND category <> ''
+        AND ($1::text IS NULL OR category = $1) ORDER BY category, keyword`,
+      [category ?? null],
     ),
     query<{ keyword_id: number; language_code: Lang; keyword: string }>(
-      `SELECT keyword_id, language_code, keyword FROM keyword_translations`,
+      `SELECT t.keyword_id, t.language_code, t.keyword
+         FROM keyword_translations t JOIN keywords k ON k.id = t.keyword_id
+        WHERE ($1::text IS NULL OR k.category = $1)`,
+      [category ?? null],
     ),
     query<{ category_name: string; language_code: Lang; translated_name: string }>(
-      `SELECT category_name, language_code, translated_name FROM category_translations`,
+      `SELECT category_name, language_code, translated_name FROM category_translations
+        WHERE ($1::text IS NULL OR category_name = $1)`,
+      [category ?? null],
     ),
   ]);
 
@@ -78,8 +85,7 @@ export async function renameCategory(from: string, to: string, actor?: AdminSess
 
 /** Fills in missing translations for one category and its keywords. Existing ones are kept. */
 export async function autoTranslateCategory(category: string, actor?: AdminSession): Promise<void> {
-  const groups = await listKeywordGroups();
-  const group = groups.find((g) => g.category === category);
+  const [group] = await listKeywordGroups(category);
   if (!group) return;
 
   for (const lang of LANGUAGES.filter((l) => l !== "it")) {
@@ -93,16 +99,20 @@ export async function autoTranslateCategory(category: string, actor?: AdminSessi
       if (out.__category) {
         await tx.query(
           `INSERT INTO category_translations (category_name, language_code, translated_name) VALUES ($1, $2, $3)
-           ON CONFLICT (category_name, language_code) DO UPDATE SET translated_name = EXCLUDED.translated_name, updated_at = now()`,
+           ON CONFLICT (category_name, language_code) DO NOTHING`,
           [category, lang, out.__category],
         );
       }
-      for (const [key, value] of Object.entries(out)) {
-        if (!key.startsWith("k") || !value) continue;
+      const translations = group.keywords.flatMap(({ id }) => {
+        const value = out[`k${id}`];
+        return value ? [{ id, value }] : [];
+      });
+      if (translations.length) {
         await tx.query(
-          `INSERT INTO keyword_translations (keyword_id, language_code, keyword) VALUES ($1, $2, $3)
-           ON CONFLICT (keyword_id, language_code) DO UPDATE SET keyword = EXCLUDED.keyword, updated_at = now()`,
-          [Number(key.slice(1)), lang, value],
+          `INSERT INTO keyword_translations (keyword_id, language_code, keyword)
+           SELECT id, $2, word FROM unnest($1::int[], $3::text[]) AS translation(id, word)
+           ON CONFLICT (keyword_id, language_code) DO NOTHING`,
+          [translations.map((t) => t.id), lang, translations.map((t) => t.value)],
         );
       }
     });

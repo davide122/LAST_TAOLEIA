@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAdminNavigation } from "./unsaved";
 import { useFormStatus } from "react-dom";
 import { buttonClass, Notice, type ButtonVariant } from "./ui";
 import type { ActionState } from "./action-state";
@@ -24,6 +25,7 @@ export function ActionButton({
   variant = "ghost",
   size = "sm",
   pendingLabel,
+  leavesPage,
 }: {
   action: () => Promise<void | ActionState>;
   children: React.ReactNode;
@@ -31,6 +33,7 @@ export function ActionButton({
   variant?: ButtonVariant;
   size?: "sm" | "md";
   pendingLabel?: string;
+  leavesPage?: boolean;
 }) {
   return (
     <form
@@ -38,7 +41,7 @@ export function ActionButton({
         await action();
       }}
       onSubmit={(e) => {
-        if (confirm && !window.confirm(confirm)) e.preventDefault();
+        if ((leavesPage && !confirmAdminNavigation()) || (confirm && !window.confirm(confirm))) e.preventDefault();
       }}
       className="inline"
     >

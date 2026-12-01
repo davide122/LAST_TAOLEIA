@@ -1,11 +1,12 @@
 "use client";
 
+import { useUnsavedChanges } from "@/features/admin/unsaved";
 import { useActionState, useState } from "react";
 import { LANGUAGE_NAMES, type Lang } from "@/lib/i18n";
 import { ActionMessage, SubmitButton } from "@/features/admin/forms";
 import { initialState } from "@/features/admin/action-state";
 import { Field, formatDate, inputClass, Panel } from "@/features/admin/ui";
-import type { Translation } from "@/server/admin/activities";
+import type { TranslatedField, Translation } from "@/server/admin/activities";
 import { autoTranslateAction, saveTranslationAction } from "./actions";
 
 const TARGETS: Lang[] = ["en", "fr", "es", "de"];
@@ -19,13 +20,36 @@ export function TranslationsPanel({
   translations: Partial<Record<Lang, Translation>>;
 }) {
   const [lang, setLang] = useState<Lang>("en");
-  const [autoState, autoAction] = useActionState(autoTranslateAction.bind(null, activityId), initialState);
-  const [saveState, saveAction] = useActionState(saveTranslationAction.bind(null, activityId), initialState);
+  const [draft, setDraft] = useState<Partial<Record<TranslatedField, string>>>({});
   const current = translations[lang];
+  const dirty = Object.entries(draft).some(([field, value]) => value !== (current?.[field as TranslatedField] ?? ""));
+  useUnsavedChanges(dirty);
+  const [autoState, autoAction, translating] = useActionState(async (previous: typeof initialState) => {
+    const outcome = await autoTranslateAction(activityId, previous);
+    if (outcome.ok) setDraft({});
+    return outcome;
+  }, initialState);
+  const [saveState, saveAction, saving] = useActionState(async (previous: typeof initialState, data: FormData) => {
+    const outcome = await saveTranslationAction(activityId, previous, data);
+    if (outcome.ok) setDraft({});
+    return outcome;
+  }, initialState);
+  function discardDraft() {
+    return !dirty || window.confirm("Vuoi perdere le modifiche alla traduzione?");
+  }
+  const field = (name: TranslatedField) => ({
+    name, className: inputClass, value: draft[name] ?? current?.[name] ?? "",
+    onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      const value = event.target.value;
+      setDraft((draft) => ({ ...draft, [name]: value }));
+    },
+  });
 
   return (
     <Panel title="Traduzioni">
-      <form action={autoAction} className="mb-4 space-y-2">
+      <form action={autoAction} className="mb-4 space-y-2" onSubmit={(event) => {
+        if (!discardDraft() || !window.confirm("Sostituire le traduzioni esistenti?")) event.preventDefault();
+      }}>
         <p className="text-sm text-lagoon-700/70">
           Genera le quattro lingue dal testo italiano <strong>salvato</strong>. Sovrascrive le traduzioni esistenti.
         </p>
@@ -40,7 +64,12 @@ export function TranslationsPanel({
             type="button"
             role="tab"
             aria-selected={lang === l}
-            onClick={() => setLang(l)}
+            disabled={saving || translating}
+            onClick={() => {
+              if (l === lang || !discardDraft()) return;
+              setDraft({});
+              setLang(l);
+            }}
             className={`flex-1 rounded-lg py-1.5 text-sm transition ${lang === l ? "bg-white font-medium shadow-sm" : "text-lagoon-700/70"}`}
           >
             {l.toUpperCase()}
@@ -50,20 +79,22 @@ export function TranslationsPanel({
       </div>
 
       <form key={`${lang}-${current?.updated_at ?? "new"}`} action={saveAction} className="space-y-3">
-        <input type="hidden" name="lang" value={lang} />
-        <p className="text-xs text-lagoon-700/60">
-          {LANGUAGE_NAMES[lang]} · {current ? `aggiornata ${formatDate(current.updated_at)}` : "non ancora tradotta: la scheda usa l'italiano"}
-        </p>
-        {(Object.keys(LABELS) as (keyof typeof LABELS)[]).map((f) => (
-          <Field key={f} label={LABELS[f]}>
-            {f === "name" ? (
-              <input name={f} defaultValue={current?.[f] ?? ""} className={inputClass} />
-            ) : (
-              <textarea name={f} defaultValue={current?.[f] ?? ""} rows={f === "description" || f === "audio_guide_text" ? 5 : 2} className={inputClass} />
-            )}
-          </Field>
-        ))}
-        <SubmitButton>Salva {lang.toUpperCase()}</SubmitButton>
+        <fieldset disabled={saving || translating} className="space-y-3">
+          <input type="hidden" name="lang" value={lang} />
+          <p className="text-xs text-lagoon-700/60">
+            {LANGUAGE_NAMES[lang]} · {current ? `aggiornata ${formatDate(current.updated_at)}` : "non ancora tradotta: la scheda usa l'italiano"}
+          </p>
+          {(Object.keys(LABELS) as (keyof typeof LABELS)[]).map((f) => (
+            <Field key={f} label={LABELS[f]}>
+              {f === "name" ? (
+                <input {...field(f)} maxLength={255} />
+              ) : (
+                <textarea {...field(f)} rows={f === "description" || f === "audio_guide_text" ? 5 : 2} maxLength={20_000} />
+              )}
+            </Field>
+          ))}
+          <SubmitButton>Salva {lang.toUpperCase()}</SubmitButton>
+        </fieldset>
         <ActionMessage state={saveState} />
       </form>
     </Panel>

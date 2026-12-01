@@ -34,7 +34,7 @@ type PaymentInput = z.infer<typeof PaymentInput>;
 
 export type SponsorshipDates = { active_until: string | null; expired_on: string | null };
 
-type ActivityPayment = DatedPayment & {
+export type ActivityPayment = DatedPayment & {
   id: number;
   currency: string;
   paid_at: string;
@@ -80,6 +80,16 @@ export async function addActivityPayment(activityId: number, createdBy: number, 
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
     [activityId, input.amount, input.paid_at, input.period_start, input.period_end, input.plan, input.notes, createdBy],
   ));
+}
+
+export async function updateActivityPayment(activityId: number, paymentId: number, input: PaymentInput, actor: AdminSession) {
+  const rows = await auditedTransaction(actor, (tx) => tx.query(
+    `UPDATE activity_payments
+        SET amount_cents = $3, paid_at = $4, period_start = $5, period_end = $6, plan = $7, notes = $8
+      WHERE activity_id = $1 AND id = $2 AND currency = 'EUR' RETURNING id`,
+    [activityId, paymentId, input.amount, input.paid_at, input.period_start, input.period_end, input.plan, input.notes],
+  ));
+  return rows.length > 0;
 }
 
 export async function deleteActivityPayment(activityId: number, paymentId: number, actor?: AdminSession): Promise<void> {

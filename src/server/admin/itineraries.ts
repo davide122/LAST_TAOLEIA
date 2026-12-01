@@ -77,11 +77,14 @@ export async function saveItinerary(id: number | null, input: ItineraryInput, ac
       itineraryId = id;
       await tx.query(`DELETE FROM itinerary_activities WHERE itinerary_id = $1`, [id]);
     }
-    for (const s of input.stops) {
+    if (input.stops.length) {
       await tx.query(
         `INSERT INTO itinerary_activities (itinerary_id, title, day_index, start_time, end_time, description)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [itineraryId, s.title, s.day_index, s.start_time, s.end_time, s.description],
+         SELECT $1, title, day_index, start_time, end_time, description
+           FROM unnest($2::text[], $3::int[], $4::text[], $5::text[], $6::text[])
+             AS stop(title, day_index, start_time, end_time, description)`,
+        [itineraryId, input.stops.map((s) => s.title), input.stops.map((s) => s.day_index),
+          input.stops.map((s) => s.start_time), input.stops.map((s) => s.end_time), input.stops.map((s) => s.description)],
       );
     }
     return itineraryId;

@@ -4,6 +4,9 @@ import { useActionState, useState } from "react";
 import { ActionMessage, SubmitButton } from "@/features/admin/forms";
 import { initialState, type ActionState } from "@/features/admin/action-state";
 import { Button, Field, inputClass, Panel } from "@/features/admin/ui";
+import { ActivityPreview } from "@/features/admin/ActivityPreview";
+import { useUnsavedChanges } from "@/features/admin/unsaved";
+import type { ActivityCard } from "@/lib/types";
 import type { ActivityRecord } from "@/server/admin/activities";
 
 type Values = Omit<ActivityRecord, "id">;
@@ -25,7 +28,24 @@ export function ActivityForm({
   action: (prev: ActionState, form: FormData) => Promise<ActionState>;
 }) {
   const [values, setValues] = useState<Values>(initial ?? EMPTY);
-  const [state, formAction] = useActionState(action, initialState);
+  const [saved, setSaved] = useState(() => JSON.stringify(initial ?? EMPTY));
+  const serialized = JSON.stringify(values);
+  const [state, formAction, pending] = useActionState(async (previous: ActionState, form: FormData) => {
+    const outcome = await action(previous, form);
+    if (outcome.ok) setSaved(String(form.get("payload")));
+    return outcome;
+  }, initialState);
+  const dirty = saved !== serialized;
+  useUnsavedChanges(dirty);
+  const card: ActivityCard = {
+    id: initial?.id ?? 0, name: values.name, category: values.category, description: values.description,
+    address: values.address, phone: values.phone_number, website: values.website, mapsUrl: values.google_maps_url,
+    menu: values.menu, prices: values.prices, openingHours: values.opening_hours, ticketInfo: values.ticket_info,
+    offers: values.offers, specialties: values.specialties, audioGuideText: values.audio_guide_text,
+    images: [...values.images].sort((a, b) => Number(b.is_main) - Number(a.is_main))
+      .filter((image) => image.url).map((image) => ({ url: image.url, alt: image.description })),
+    lang: "it",
+  };
   const err = (k: string) => state.fieldErrors?.[k];
 
   const set = (key: TextKey) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
@@ -41,124 +61,139 @@ export function ActivityForm({
     }));
 
   return (
-    <form action={formAction} className="space-y-6">
-      <input type="hidden" name="payload" value={JSON.stringify(values)} />
-      <ActionMessage state={state} />
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,0.55fr)]">
+      <form action={formAction}>
+        <input type="hidden" name="payload" value={serialized} />
+        <fieldset disabled={pending} className="min-w-0 space-y-6">
+          <ActionMessage state={state} />
 
-      <Panel title="Informazioni principali">
-        <div className="grid gap-4 md:grid-cols-2">
-          <Field label="Nome *" error={err("name")} className="md:col-span-2">
-            <input {...text("name")} required maxLength={255} />
-          </Field>
-          <Field label="Categoria" hint="Scegli dall'elenco o scrivine una nuova" error={err("category")}>
-            <input {...text("category")} list="categories" maxLength={100} />
-            <datalist id="categories">
-              {categories.map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
-          </Field>
-          <Field label="Email del referente" hint="Uso interno, non mostrata ai visitatori" error={err("email")}>
-            <input {...text("email")} type="email" />
-          </Field>
-          <Field label="Indirizzo" error={err("address")}>
-            <input {...text("address")} />
-          </Field>
-          <Field label="Telefono" error={err("phone_number")}>
-            <input {...text("phone_number")} type="tel" maxLength={50} />
-          </Field>
-          <Field label="Sito web" error={err("website")}>
-            <input {...text("website")} placeholder="https://…" />
-          </Field>
-          <Field label="Link Google Maps" hint="Serve per la mappa: usa un link che contenga le coordinate (con @lat,lng)" error={err("google_maps_url")}>
-            <input {...text("google_maps_url")} placeholder="https://www.google.com/maps/place/…/@37.85,15.28,17z" />
-          </Field>
-        </div>
-      </Panel>
+          <div id="info" className="scroll-mt-4">
+            <Panel title="Info">
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field label="Nome *" error={err("name")} className="md:col-span-2">
+                  <input {...text("name")} required maxLength={255} />
+                </Field>
+                <Field label="Categoria" hint="Scegli dall'elenco o scrivine una nuova" error={err("category")}>
+                  <input {...text("category")} list="categories" maxLength={100} />
+                  <datalist id="categories">
+                    {categories.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                </Field>
+                <Field label="Email del referente" hint="Uso interno, non mostrata ai visitatori" error={err("email")}>
+                  <input {...text("email")} type="email" />
+                </Field>
+                <Field label="Indirizzo" error={err("address")}>
+                  <input {...text("address")} />
+                </Field>
+                <Field label="Telefono" error={err("phone_number")}>
+                  <input {...text("phone_number")} type="tel" maxLength={50} />
+                </Field>
+                <Field label="Sito web" error={err("website")}>
+                  <input {...text("website")} placeholder="https://…" />
+                </Field>
+                <Field label="Link Google Maps" hint="Serve per la mappa: usa un link che contenga le coordinate (con @lat,lng)" error={err("google_maps_url")}>
+                  <input {...text("google_maps_url")} placeholder="https://www.google.com/maps/place/…/@37.85,15.28,17z" />
+                </Field>
+              </div>
+            </Panel>
+          </div>
 
-      <Panel title="Racconto">
-        <div className="grid gap-4">
-          <Field label="Descrizione" hint="Mostrata nella scheda" error={err("description")}>
-            <textarea {...text("description")} rows={5} />
-          </Field>
-          <Field label="Testo dell'audioguida" hint="Letto ad alta voce da Taoleia: frasi brevi, niente elenchi o simboli" error={err("audio_guide_text")}>
-            <textarea {...text("audio_guide_text")} rows={6} />
-          </Field>
-        </div>
-      </Panel>
+          <div id="contenuti" className="scroll-mt-4">
+            <Panel title="Contenuti">
+              <div className="grid gap-4">
+                <Field label="Descrizione" hint="Mostrata nella scheda" error={err("description")}>
+                  <textarea {...text("description")} rows={5} />
+                </Field>
+                <Field label="Testo dell'audioguida" hint="Letto ad alta voce da Taoleia: frasi brevi, niente elenchi o simboli" error={err("audio_guide_text")}>
+                  <textarea {...text("audio_guide_text")} rows={6} />
+                </Field>
+              </div>
+            </Panel>
+          </div>
 
-      <Panel title="Dettagli pratici">
-        <div className="grid gap-4 md:grid-cols-2">
-          <Field label="Orari"><textarea {...text("opening_hours")} rows={3} /></Field>
-          <Field label="Biglietti"><textarea {...text("ticket_info")} rows={3} /></Field>
-          <Field label="Prezzi"><textarea {...text("prices")} rows={3} /></Field>
-          <Field label="Menu"><textarea {...text("menu")} rows={3} /></Field>
-          <Field label="Specialità"><textarea {...text("specialties")} rows={3} /></Field>
-          <Field label="Offerte"><textarea {...text("offers")} rows={3} /></Field>
-          <Field label="Proposte" hint="Usate nella ricerca dell'assistente, non mostrate nella scheda" className="md:col-span-2">
-            <textarea {...text("proposals")} rows={3} />
-          </Field>
-        </div>
-      </Panel>
+          <div id="dettagli" className="scroll-mt-4">
+            <Panel title="Dettagli pratici">
+              <div className="grid gap-4 md:grid-cols-2">
+                <Field label="Orari"><textarea {...text("opening_hours")} rows={3} /></Field>
+                <Field label="Biglietti"><textarea {...text("ticket_info")} rows={3} /></Field>
+                <Field label="Prezzi"><textarea {...text("prices")} rows={3} /></Field>
+                <Field label="Menu"><textarea {...text("menu")} rows={3} /></Field>
+                <Field label="Specialità"><textarea {...text("specialties")} rows={3} /></Field>
+                <Field label="Offerte"><textarea {...text("offers")} rows={3} /></Field>
+                <Field label="Proposte" hint="Usate nella ricerca dell'assistente, non mostrate nella scheda" className="md:col-span-2">
+                  <textarea {...text("proposals")} rows={3} />
+                </Field>
+              </div>
+            </Panel>
+          </div>
 
-      <Panel
-        title={`Immagini (${values.images.length})`}
-        actions={
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => setValues((v) => ({ ...v, images: [...v.images, { url: "", description: null, is_main: v.images.length === 0 }] }))}
+          <div id="immagini" className="scroll-mt-4"><Panel
+            title={`Immagini (${values.images.length})`}
+            actions={
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setValues((v) => ({ ...v, images: [...v.images, { url: "", thumbnail_url: null, description: null, is_main: v.images.length === 0 }] }))}
+              >
+                Aggiungi immagine
+              </Button>
+            }
           >
-            Aggiungi immagine
-          </Button>
-        }
-      >
-        {values.images.length === 0 ? (
-          <p className="text-sm text-lagoon-700/60">Nessuna immagine. Le schede con foto vengono aperte molto più volentieri.</p>
-        ) : (
-          <ul className="space-y-3">
-            {values.images.map((img, i) => (
-              <li key={i} className="flex flex-wrap items-start gap-3 rounded-xl bg-sand-50 p-3">
-                {img.url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={img.url} alt="" className="size-20 rounded-lg object-cover" />
-                ) : (
-                  <span className="size-20 rounded-lg bg-sand-200" />
-                )}
-                <div className="grid min-w-64 flex-1 gap-2">
-                  <Field label="URL" error={err(`images.${i}.url`)}>
-                    <input value={img.url} onChange={(e) => setImage(i, { url: e.target.value })} className={inputClass} placeholder="https://…" />
-                  </Field>
-                  <input
-                    value={img.description ?? ""}
-                    onChange={(e) => setImage(i, { description: e.target.value })}
-                    className={inputClass}
-                    placeholder="Descrizione (testo alternativo per l'accessibilità)"
-                  />
-                </div>
-                <div className="flex flex-col items-end gap-2">
-                  <label className="flex items-center gap-2 text-sm">
-                    <input type="radio" name="main-image" checked={img.is_main} onChange={() => setImage(i, { is_main: true })} />
-                    Principale
-                  </label>
-                  <div className="flex gap-1">
-                    <Button size="sm" variant="ghost" disabled={i === 0} aria-label="Sposta su" onClick={() => setValues((v) => ({ ...v, images: move(v.images, i, i - 1) }))}>↑</Button>
-                    <Button size="sm" variant="ghost" disabled={i === values.images.length - 1} aria-label="Sposta giù" onClick={() => setValues((v) => ({ ...v, images: move(v.images, i, i + 1) }))}>↓</Button>
-                    <Button size="sm" variant="danger" onClick={() => setValues((v) => ({ ...v, images: v.images.filter((_, j) => j !== i) }))}>Rimuovi</Button>
-                  </div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
+            {values.images.length === 0 ? (
+              <p className="text-sm text-lagoon-700/60">Nessuna immagine.</p>
+            ) : (
+              <ul className="space-y-3">
+                {values.images.map((img, i) => (
+                  <li key={i} className="flex flex-wrap items-start gap-3 rounded-xl bg-sand-50 p-3">
+                    {img.url ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={img.url} alt="" className="size-20 rounded-lg object-cover" />
+                    ) : (
+                      <span className="size-20 rounded-lg bg-sand-200" />
+                    )}
+                    <div className="grid min-w-64 flex-1 gap-2">
+                      <Field label="URL" error={err(`images.${i}.url`)}>
+                        <input value={img.url} onChange={(e) => setImage(i, { url: e.target.value })} className={inputClass} placeholder="https://…" />
+                      </Field>
+                      <Field label="URL miniatura" hint="Facoltativo. Usato negli elenchi e sulla mappa." error={err(`images.${i}.thumbnail_url`)}>
+                        <input type="url" value={img.thumbnail_url ?? ""} onChange={(e) => setImage(i, { thumbnail_url: e.target.value })} className={inputClass} placeholder="https://…" />
+                      </Field>
+                      <input
+                        value={img.description ?? ""}
+                        onChange={(e) => setImage(i, { description: e.target.value })}
+                        className={inputClass}
+                        placeholder="Descrizione (testo alternativo per l'accessibilità)"
+                      />
+                    </div>
+                    <div className="flex flex-col items-end gap-2">
+                      <label className="flex items-center gap-2 text-sm">
+                        <input type="radio" name="main-image" checked={img.is_main} onChange={() => setImage(i, { is_main: true })} />
+                        Principale
+                      </label>
+                      <div className="flex gap-1">
+                        <Button size="sm" variant="ghost" disabled={i === 0} aria-label="Sposta su" onClick={() => setValues((v) => ({ ...v, images: move(v.images, i, i - 1) }))}>↑</Button>
+                        <Button size="sm" variant="ghost" disabled={i === values.images.length - 1} aria-label="Sposta giù" onClick={() => setValues((v) => ({ ...v, images: move(v.images, i, i + 1) }))}>↓</Button>
+                        <Button size="sm" variant="danger" onClick={() => setValues((v) => ({ ...v, images: v.images.filter((_, j) => j !== i) }))}>Rimuovi</Button>
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel></div>
 
-      <div className="sticky bottom-4 flex justify-end">
-        <div className="rounded-2xl bg-white/90 p-2 shadow-lg ring-1 ring-lagoon-900/10 backdrop-blur">
-          <SubmitButton variant="accent">{initial ? "Salva modifiche" : "Crea attività"}</SubmitButton>
-        </div>
-      </div>
-    </form>
+          <div className="sticky bottom-4 flex justify-end">
+            <div className="flex items-center gap-3 rounded-2xl bg-white/90 p-2 shadow-lg ring-1 ring-lagoon-900/10 backdrop-blur">
+              {dirty && <span className="text-xs text-amber-900">Modifiche da salvare</span>}
+              <SubmitButton variant="accent">{initial ? "Salva modifiche" : "Crea attività"}</SubmitButton>
+            </div>
+          </div>
+        </fieldset>
+      </form>
+      <ActivityPreview card={card} />
+    </div>
   );
 }
 

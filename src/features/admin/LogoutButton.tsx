@@ -1,5 +1,6 @@
 "use client";
 
+import { confirmAdminNavigation } from "./unsaved";
 import { useRouter } from "next/navigation";
 
 export function LogoutButton() {
@@ -8,6 +9,7 @@ export function LogoutButton() {
     <button
       type="button"
       onClick={async () => {
+        if (!confirmAdminNavigation()) return;
         await fetch("/api/admin/auth/logout", { method: "POST" });
         router.replace("/admin/login");
         router.refresh();

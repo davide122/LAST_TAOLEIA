@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { CommandPalette } from "./CommandPalette";
+import type { StaffRole } from "@/server/auth/guard";
 import { LogoutButton } from "./LogoutButton";
 
 const NAV = [
@@ -12,10 +14,14 @@ const NAV = [
   { href: "/admin/itineraries", label: "Itinerari" },
   { href: "/admin/conversations", label: "Conversazioni" },
   { href: "/admin/newsletter", label: "Newsletter" },
-  { href: "/admin/users", label: "Amministratori" },
+  { href: "/admin/partners", label: "Partner", admin: true },
+  { href: "/admin/audit", label: "Registro modifiche", admin: true },
+  { href: "/admin/users", label: "Amministratori", admin: true },
+  { href: "/admin/settings", label: "Impostazioni", admin: true },
 ];
 
-export function Sidebar({ email }: { email: string }) {
+export function Sidebar({ email, role }: { email: string; role: StaffRole }) {
+  const nav = NAV.filter((item) => !item.admin || role === "admin");
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const isActive = (href: string) => (href === "/admin" ? pathname === href : pathname.startsWith(href));
@@ -29,18 +35,20 @@ export function Sidebar({ email }: { email: string }) {
         </button>
       </div>
       <aside
-        className={`${open ? "block" : "hidden"} bg-lagoon-900 text-sand-50 lg:sticky lg:top-0 lg:block lg:h-dvh lg:w-64 lg:shrink-0`}
+        className={`${open ? "block" : "hidden"} bg-lagoon-900 text-sand-50 lg:sticky lg:top-0 lg:block lg:h-dvh lg:overflow-auto lg:w-64 lg:shrink-0`}
       >
-        <div className="flex h-full flex-col p-5">
+        <div className="flex min-h-full flex-col p-5">
           <Link href="/admin" className="hidden font-display text-2xl lg:block">
             Taoleia
           </Link>
           <p className="hidden text-xs text-sand-100/50 lg:block">Backoffice</p>
-          <nav className="mt-6 flex-1 space-y-1">
-            {NAV.map((item) => (
+          <div className="mt-4"><CommandPalette pages={nav} /></div>
+          <nav className="my-4 flex-1 space-y-1">
+            {nav.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
+                prefetch={false}
                 onClick={() => setOpen(false)}
                 aria-current={isActive(item.href) ? "page" : undefined}
                 className={`block rounded-xl px-3 py-2 text-sm transition ${

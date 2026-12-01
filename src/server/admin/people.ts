@@ -48,10 +48,12 @@ export async function deleteAdmin(id: number, currentUserId: number, actor?: Adm
   if (id === currentUserId) return "self";
   return auditedTransaction(actor, async (tx) => {
     await tx.query("SELECT pg_advisory_xact_lock(284031)");
-    const [current] = await tx.query<{ role: string }>("SELECT role FROM users WHERE id = $1", [currentUserId]);
+    const [current] = await tx.query<{ role: string; others: boolean }>(
+      `SELECT role, EXISTS (SELECT 1 FROM users WHERE id <> $1) AS others FROM users WHERE id = $1`,
+      [currentUserId],
+    );
     if (current?.role !== "admin") throw new Error("Permessi insufficienti.");
-    const [count] = await tx.query<{ n: number }>("SELECT count(*)::int AS n FROM users");
-    if (count?.n === 1) return "last";
+    if (!current.others) return "last";
     await tx.query(`DELETE FROM users WHERE id = $1`, [id]);
     return "ok";
   });
