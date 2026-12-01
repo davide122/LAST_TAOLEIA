@@ -25,6 +25,19 @@ const NAV = [
   { href: "/admin/settings", label: "Impostazioni", admin: true },
 ];
 
+/** Public pages, opened in a new tab so the backoffice stays where it was. */
+const SITE_PAGES = [
+  { href: "/", label: "Taoleia (chat visitatori)" },
+  { href: "/totem", label: "Modalità totem" },
+  { href: "/per-le-attivita", label: "Per le attività (vendita)" },
+  { href: "/partner", label: "Area partner" },
+  { href: "/come-funziona", label: "Come sceglie Taoleia" },
+  { href: "/newsletter", label: "Newsletter" },
+  { href: "/privacy", label: "Privacy" },
+  { href: "/cookie", label: "Cookie" },
+  { href: "/termini-partner", label: "Condizioni partner" },
+];
+
 export function Sidebar({ email, role, reviewCount, newLeads }: { email: string; role: StaffRole; reviewCount?: number; newLeads?: number }) {
   const nav = NAV.filter((item) => !item.admin || role === "admin");
   const pathname = usePathname();
@@ -72,9 +85,20 @@ export function Sidebar({ email, role, reviewCount, newLeads }: { email: string;
             ))}
           </nav>
           <div className="space-y-3 border-t border-sand-50/10 pt-4">
-            <Link href="/" target="_blank" className="block text-sm text-sand-100/70 hover:text-sand-50">
-              Apri il sito ↗
-            </Link>
+            <details className="group text-sm">
+              <summary className="cursor-pointer list-none text-sand-100/70 hover:text-sand-50">
+                Pagine del sito <span className="inline-block transition group-open:rotate-90">›</span>
+              </summary>
+              <ul className="mt-2 space-y-1 pl-2">
+                {SITE_PAGES.map((p) => (
+                  <li key={p.href}>
+                    <a href={p.href} target="_blank" rel="noopener" className="block rounded-lg px-2 py-1 text-sand-100/70 hover:bg-sand-50/10 hover:text-sand-50">
+                      {p.label} ↗
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </details>
             <p className="truncate text-xs text-sand-100/50">{email}</p>
             <LogoutButton />
           </div>

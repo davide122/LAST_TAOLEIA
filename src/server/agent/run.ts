@@ -8,6 +8,8 @@ import { getPublishedItinerary, suggestItineraries } from "../itineraries/public
 import { getReservableActivity } from "../bookings/repository";
 import { buildInstructions } from "./prompt";
 import { momentInTaormina } from "../context/now";
+import { formatEventTime, periodWindow, PERIODS } from "../context/periods";
+import { listUpcomingEvents } from "../events/public";
 
 const TOOLS = [
   {
@@ -52,6 +54,22 @@ const TOOLS = [
     name: "open_itinerary",
     description: "Shows a published itinerary by the ID returned from suggest_itinerary.",
     parameters: { type: "object", properties: { itinerary_id: { type: "integer" } }, required: ["itinerary_id"], additionalProperties: false },
+    strict: true,
+  },
+  {
+    type: "function",
+    name: "suggest_events",
+    description:
+      "Lists published events in Taormina (concerts, festivals, shows, markets...) in a time window, in local time. Use it when the visitor asks what is on, tonight, this weekend, or about events.",
+    parameters: {
+      type: "object",
+      properties: {
+        period: { type: "string", enum: ["now", "tonight", "today", "tomorrow", "weekend", "next_7_days"] },
+        category: { type: ["string", "null"], description: "Optional event category, e.g. musica, teatro, festival; null for all." },
+      },
+      required: ["period", "category"],
+      additionalProperties: false,
+    },
     strict: true,
   },
   {
@@ -176,6 +194,24 @@ async function executeTool(call: FunctionCall, lang: Lang, callbacks: AgentCallb
       if (!itinerary) return { status: "not_found" };
       callbacks.onItinerary?.(itinerary);
       return { status: "found", id: itinerary.id, title: itinerary.title };
+    }
+    if (call.name === "suggest_events") {
+      const parsed = z.object({ period: z.enum(PERIODS), category: z.string().trim().max(60).nullable() }).safeParse(args);
+      if (!parsed.success) return { status: "error", message: "bad_arguments" };
+      const { from, to } = periodWindow(parsed.data.period);
+      const events = await listUpcomingEvents({ lang, from, to, category: parsed.data.category ?? undefined, limit: 4 });
+      // What the model needs to speak about them; no URLs (the prompt forbids reading links aloud).
+      return {
+        events: events.map((e) => ({
+          title: e.title,
+          when: formatEventTime(e.starts_at, lang),
+          venue: e.venue_name,
+          category: e.category,
+          price: e.price_label,
+          place_id: e.activity_id,
+          description: e.description?.slice(0, 200) ?? null,
+        })),
+      };
     }
     if (call.name === "suggest_places") {
       const parsed = SuggestArgs.safeParse(args);

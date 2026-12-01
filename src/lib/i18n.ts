@@ -65,6 +65,9 @@ type Dict = {
   directions: string;
   partner: string;
   bookingSent: (place: string) => string;
+  exclusiveOffer: string;
+  showCode: string;
+  validUntil: (date: string) => string;
 };
 
 export const STRINGS: Record<Lang, Dict> = {
@@ -106,6 +109,9 @@ export const STRINGS: Record<Lang, Dict> = {
     directions: "Indicazioni",
     partner: "Partner",
     bookingSent: (p) => `Richiesta inviata a ${p}: riceverai la conferma via email.`,
+    exclusiveOffer: "Offerta esclusiva Taoleia",
+    showCode: "Mostra questo codice al locale",
+    validUntil: (d) => `Valida fino al ${d}`,
   },
   en: {
     welcome:
@@ -145,6 +151,9 @@ export const STRINGS: Record<Lang, Dict> = {
     directions: "Directions",
     partner: "Partner",
     bookingSent: (p) => `Request sent to ${p}: you will get the confirmation by email.`,
+    exclusiveOffer: "Exclusive Taoleia offer",
+    showCode: "Show this code at the venue",
+    validUntil: (d) => `Valid until ${d}`,
   },
   fr: {
     welcome:
@@ -184,6 +193,9 @@ export const STRINGS: Record<Lang, Dict> = {
     directions: "Itinéraire",
     partner: "Partenaire",
     bookingSent: (p) => `Demande envoyée à ${p} : tu recevras la confirmation par email.`,
+    exclusiveOffer: "Offre exclusive Taoleia",
+    showCode: "Montre ce code sur place",
+    validUntil: (d) => `Valable jusqu'au ${d}`,
   },
   es: {
     welcome:
@@ -223,6 +235,9 @@ export const STRINGS: Record<Lang, Dict> = {
     directions: "Cómo llegar",
     partner: "Socio",
     bookingSent: (p) => `Solicitud enviada a ${p}: recibirás la confirmación por email.`,
+    exclusiveOffer: "Oferta exclusiva Taoleia",
+    showCode: "Muestra este código en el local",
+    validUntil: (d) => `Válida hasta el ${d}`,
   },
   de: {
     welcome:
@@ -262,6 +277,9 @@ export const STRINGS: Record<Lang, Dict> = {
     directions: "Route",
     partner: "Partner",
     bookingSent: (p) => `Anfrage an ${p} gesendet: Du erhältst die Bestätigung per E-Mail.`,
+    exclusiveOffer: "Exklusives Taoleia-Angebot",
+    showCode: "Zeige diesen Code vor Ort",
+    validUntil: (d) => `Gültig bis ${d}`,
   },
 };
 

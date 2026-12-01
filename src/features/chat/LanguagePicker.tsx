@@ -36,6 +36,10 @@ export function LanguageGate({ onPick }: { onPick: (lang: Lang) => void }) {
           <a href="/cookie" className="hover:text-sand-50 hover:underline">Cookie</a>
           {" · "}
           <a href="/come-funziona" className="hover:text-sand-50 hover:underline">Come sceglie Taoleia</a>
+          {" · "}
+          <a href="/per-le-attivita" className="hover:text-sand-50 hover:underline">Per le attività</a>
+          {" · "}
+          <a href="/partner" className="hover:text-sand-50 hover:underline">Area partner</a>
         </p>
       </div>
     </div>

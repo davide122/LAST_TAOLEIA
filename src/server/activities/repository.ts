@@ -1,4 +1,5 @@
 import "server-only";
+import { activeOffersFor } from "../offers/public";
 import { placeFacts, PlaceKindSchema, usesStandardField, type PlaceKind } from "@/lib/place-kinds";
 import { imageUrl } from "@/lib/image-url";
 import { query } from "../db";
@@ -126,6 +127,8 @@ export async function toCard(row: ActivityRow, lang: Lang): Promise<ActivityCard
   );
   if (!details) return null;
   const kind = PlaceKindSchema.safeParse(row.kind).data ?? null;
+  // Exclusive Taoleia offers (a code to show at the venue). Absent table = no offers, never an error.
+  const exclusiveOffers = await activeOffersFor(row.id, lang).catch(() => []);
   return {
     id: row.id,
     name: row.name.trim(),
@@ -146,6 +149,9 @@ export async function toCard(row: ActivityRow, lang: Lang): Promise<ActivityCard
     audioGuideText: row.audio_guide_text,
     images: (details.images ?? []).map((image) => ({ ...image, url: imageUrl(image.url, { w: 800, h: 450 }) })),
     ...(details.partner ? { partner: true } : {}),
+    ...(exclusiveOffers.length
+      ? { exclusiveOffers: exclusiveOffers.map((o) => ({ title: o.title, description: o.description, code: o.code, validTo: o.valid_to })) }
+      : {}),
     lang,
   };
 }

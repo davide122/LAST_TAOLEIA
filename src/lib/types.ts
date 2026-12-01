@@ -23,6 +23,8 @@ export type ActivityCard = {
   lang: Lang;
   partner?: boolean;
   facts?: { label: string; value: string }[];
+  /** Exclusive Taoleia offers: a code the visitor shows at the venue. */
+  exclusiveOffers?: { title: string; description: string | null; code: string; validTo: string }[];
 };
 
 export type MapPoint = {
