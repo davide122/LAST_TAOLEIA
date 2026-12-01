@@ -1,5 +1,5 @@
 import { isLang } from "@/lib/i18n";
-import { clientIp, rateLimit, RULES } from "@/server/rate-limit";
+import { clientIp, rateLimitGlobal, RULES } from "@/server/rate-limit";
 import { synthesize, TtsError } from "@/server/tts";
 
 export const runtime = "nodejs";
@@ -24,7 +24,7 @@ export async function GET(req: Request) {
     return Response.json({ error: "bad_request" }, { status: 400 });
   }
 
-  const limit = rateLimit(`tts:${clientIp(req)}`, RULES.tts);
+  const limit = await rateLimitGlobal(`tts:${clientIp(req)}`, RULES.tts);
   if (!limit.ok) {
     return Response.json(
       { error: "rate_limited" },

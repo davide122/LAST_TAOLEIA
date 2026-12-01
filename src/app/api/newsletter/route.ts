@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { toLang } from "@/lib/i18n";
 import { requestSubscription } from "@/server/newsletter";
-import { clientIp, isSameOrigin, rateLimit } from "@/server/rate-limit";
+import { clientIp, isSameOrigin, rateLimitGlobal } from "@/server/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -14,7 +14,7 @@ const Body = z.object({
 
 export async function POST(req: Request) {
   if (!isSameOrigin(req)) return Response.json({ error: "forbidden" }, { status: 403 });
-  if (!rateLimit(`newsletter:${clientIp(req)}`, { limit: 5, windowMs: 60 * 60_000 }).ok) {
+  if (!(await rateLimitGlobal(`newsletter:${clientIp(req)}`, { limit: 5, windowMs: 60 * 60_000 })).ok) {
     return Response.json({ error: "rate_limited" }, { status: 429 });
   }
   const parsed = Body.safeParse(await req.json().catch(() => null));

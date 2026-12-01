@@ -6,7 +6,7 @@ import { runAgentTurn } from "@/server/agent/run";
 import { detectLanguageSwitch } from "@/server/agent/prompt";
 import { directCard } from "@/server/agent/direct";
 import { ensureConversation, logMessages } from "@/server/conversations";
-import { clientIp, isSameOrigin, rateLimit, RULES } from "@/server/rate-limit";
+import { clientIp, isSameOrigin, rateLimitGlobal, RULES } from "@/server/rate-limit";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -28,7 +28,7 @@ export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return sse([{ type: "error", code: "bad_request" }, { type: "done" }]);
 
-  const limit = rateLimit(`chat:${clientIp(req)}`, RULES.chat);
+  const limit = await rateLimitGlobal(`chat:${clientIp(req)}`, RULES.chat);
   if (!limit.ok) return sse([{ type: "error", code: "rate_limited" }, { type: "done" }]);
 
   const { message } = parsed.data;

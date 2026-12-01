@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { z } from "zod";
 import { queryOne } from "@/server/db";
 import { createSessionToken, SESSION_COOKIE, sessionCookieOptions } from "@/server/auth/session";
-import { clientIp, isSameOrigin, rateLimit, RULES } from "@/server/rate-limit";
+import { clientIp, isSameOrigin, rateLimitGlobal, RULES } from "@/server/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -19,7 +19,7 @@ const DUMMY_HASH = "$2b$10$e6eSM4jaw0tyuq3zyDDd2.ggXQjQQFq1/vO4XJ0.eKOM9aHlEuvjq
 export async function POST(req: Request) {
   if (!isSameOrigin(req)) return Response.json({ error: "forbidden" }, { status: 403 });
 
-  const limit = rateLimit(`login:${clientIp(req)}`, RULES.login);
+  const limit = await rateLimitGlobal(`login:${clientIp(req)}`, RULES.login);
   if (!limit.ok) {
     return Response.json(
       { error: "too_many_attempts" },

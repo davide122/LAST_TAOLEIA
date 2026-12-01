@@ -1,12 +1,12 @@
 import { LeadInput, notifyNewLead, saveLead } from "@/server/leads";
-import { clientIp, isSameOrigin, rateLimit } from "@/server/rate-limit";
+import { clientIp, isSameOrigin, rateLimitGlobal } from "@/server/rate-limit";
 
 export const runtime = "nodejs";
 
 /** A business asks to be contacted. Same-origin, rate limited, honeypot, explicit consent. */
 export async function POST(req: Request) {
   if (!isSameOrigin(req)) return Response.json({ error: "forbidden" }, { status: 403 });
-  if (!rateLimit(`leads:${clientIp(req)}`, { limit: 3, windowMs: 60 * 60_000 }).ok) {
+  if (!(await rateLimitGlobal(`leads:${clientIp(req)}`, { limit: 3, windowMs: 60 * 60_000 })).ok) {
     return Response.json({ error: "rate_limited" }, { status: 429 });
   }
   const body = await req.json().catch(() => null);
