@@ -197,7 +197,7 @@ export function Avatar({ speaking, thinking }: { speaking: boolean; thinking: bo
     <div className="relative size-full overflow-hidden rounded-[2rem] bg-lagoon-900 shadow-2xl shadow-black/40">
       {/* The still pose shows instantly, before the canvas has its assets. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/taoleia-rest.webp" alt="" aria-hidden className="absolute inset-0 size-full object-cover object-[50%_20%]" />
+      <img src="/taoleia-rest.webp" alt="" aria-hidden fetchPriority="high" decoding="async" className="absolute inset-0 size-full object-cover object-[50%_20%]" />
       <canvas ref={canvasRef} role="img" aria-label="Taoleia" className="absolute inset-0 size-full" />
       <div
         aria-hidden

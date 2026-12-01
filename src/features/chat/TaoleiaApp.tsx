@@ -90,7 +90,7 @@ export function TaoleiaApp() {
       {/* Background: Taormina, softly blurred under a lagoon gradient. */}
       <div aria-hidden className="absolute inset-0 -z-10">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/sfondo.png" alt="" className="size-full scale-110 object-cover blur-sm" />
+        <img src="/sfondo-blur.webp" alt="" className="size-full scale-105 object-cover" />
         <div className="absolute inset-0 bg-gradient-to-b from-lagoon-950/60 via-lagoon-900/80 to-lagoon-950" />
       </div>
 

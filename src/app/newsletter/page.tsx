@@ -18,7 +18,7 @@ export default async function NewsletterPage({ searchParams }: PageProps<"/newsl
     <main className="relative grid min-h-dvh place-items-center p-6">
       <div aria-hidden className="absolute inset-0 -z-10">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/sfondo.png" alt="" className="size-full object-cover blur-sm" />
+        <img src="/sfondo-blur.webp" alt="" className="size-full object-cover" />
         <div className="absolute inset-0 bg-lagoon-950/80" />
       </div>
       <div lang={lang} className="w-full max-w-md rounded-3xl bg-sand-50 p-8 text-lagoon-900 shadow-2xl">
