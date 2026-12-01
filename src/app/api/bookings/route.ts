@@ -1,0 +1,59 @@
+import { BookingInput } from "@/server/bookings/input";
+import { createBooking } from "@/server/bookings/repository";
+import { emailBookingReceived } from "@/server/bookings/email";
+import { clientIp, isSameOrigin, rateLimit } from "@/server/rate-limit";
+
+export const maxDuration = 30;
+
+const MAX_BODY_BYTES = 16_384;
+
+async function readJson(req: Request): Promise<unknown> {
+  const reader = req.body?.getReader();
+  if (!reader) return null;
+  const decoder = new TextDecoder();
+  let total = 0;
+  let json = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) return JSON.parse(json + decoder.decode());
+      total += value.byteLength;
+      if (total > MAX_BODY_BYTES) {
+        await reader.cancel();
+        return null;
+      }
+      json += decoder.decode(value, { stream: true });
+    }
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+export async function POST(req: Request) {
+  const origin = req.headers.get("origin");
+  const protocol = req.headers.get("x-forwarded-proto") ?? new URL(req.url).protocol.slice(0, -1);
+  if (!isSameOrigin(req) || new URL(origin!).protocol !== `${protocol}:`) return Response.json({ error: "forbidden" }, { status: 403 });
+  const limit = rateLimit(`bookings:${clientIp(req)}`, { limit: 5, windowMs: 15 * 60_000 });
+  if (!limit.ok) {
+    return Response.json({ error: "rate_limited" }, { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } });
+  }
+  const body: unknown = await readJson(req);
+  if (body && typeof body === "object" && "website" in body && body.website) {
+    return Response.json({ ok: true }, { status: 201 });
+  }
+  const input = BookingInput.safeParse(body);
+  if (!input.success) return Response.json({ error: "invalid" }, { status: 400 });
+
+  try {
+    const result = await createBooking(input.data);
+    if (result.status === "unavailable") return Response.json({ error: "unavailable" }, { status: 404 });
+    if (result.status === "replay") return Response.json({ ok: true });
+    const emailDelivered = await emailBookingReceived(result.booking, result.recipient);
+    return Response.json({ ok: true, emailDelivered }, { status: 201 });
+  } catch {
+    console.error("[bookings] Request failed");
+    return Response.json({ error: "failed" }, { status: 503 });
+  }
+}

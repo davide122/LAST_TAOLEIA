@@ -38,6 +38,21 @@ beforeAll(() => {
       return Response.json({ error: { code: "previous_response_not_found" } }, { status: 400 });
     }
 
+    const previous = body.previous_response_id;
+    const message = body.input[0].content;
+    const scripted = message === "Itinerario di prova" || previous === "resp_itinerarySearch"
+      ? { id: previous ? "resp_itineraryCard" : "resp_itinerarySearch", name: previous ? "open_itinerary" : "suggest_itinerary",
+          args: previous ? { itinerary_id: 1 } : { topic: "un giorno coppie" } }
+      : message === "Prenota Isola Bella"
+        ? { id: "resp_booking", name: "request_booking", args: { activity_id: 2 } }
+        : null;
+    if (scripted) {
+      return sse([["response.completed", {
+        type: "response.completed",
+        response: { id: scripted.id, output: [{ type: "function_call", call_id: "call_1", name: scripted.name, arguments: JSON.stringify(scripted.args) }] },
+      }]]);
+    }
+
     if (!body.previous_response_id) {
       const broad = body.input[0].content === "Dove mangiare stasera?";
       const id = broad ? "resp_suggest" : "resp_A";
@@ -123,6 +138,46 @@ describe("runAgentTurn", () => {
     expect(JSON.parse(input[0]!.output)).toEqual({
       options: [{ id: 3, name: "Ristorante Le Naumachie", category: "Ristoranti", short_hint: "Cucina siciliana nel centro storico." }],
     });
+  });
+});
+
+describe("visitor forms and itineraries", () => {
+  it("offers a booking form only for explicitly reservable places", async () => {
+    const { runAgentTurn } = await import("./run");
+    const { query } = await import("../db");
+    const onBooking = vi.fn();
+    const turn = () => runAgentTurn({
+      message: "Prenota Isola Bella", lang: "it", previousResponseId: null, signal: new AbortController().signal,
+      callbacks: { onResponseId() {}, onText() {}, onCard() {}, onBooking },
+    });
+    await turn();
+    expect(onBooking).not.toHaveBeenCalled();
+    await query("UPDATE activities SET attributes = $1 WHERE id = $2", [{ reservable: true }, 2]);
+    await turn();
+    expect(onBooking).toHaveBeenCalledExactlyOnceWith({ id: 2, name: "Isola Bella" });
+  });
+
+  it("excludes drafts from suggestions and rejects a direct draft ID in the itinerary tool", async () => {
+    const { runAgentTurn } = await import("./run");
+    const { saveItinerary, ItineraryInput } = await import("../admin/itineraries");
+    const draft = ItineraryInput.parse({
+      title: "Nuovo test coppie", description: "", days: 1, cover_image: "",
+      stops: [{ title: "Isola Bella", description: "", day_index: 0, start_time: "09:00", end_time: "10:00" }],
+    });
+    const first = await saveItinerary(null, draft);
+    expect(first).toBe(1);
+    const published = await saveItinerary(null, { ...draft, title: "Giornata al mare per coppie", published: true });
+    const onItinerary = vi.fn();
+    const before = requests.length;
+    await runAgentTurn({
+      message: "Itinerario di prova", lang: "it", previousResponseId: null, signal: new AbortController().signal,
+      callbacks: { onResponseId() {}, onText() {}, onCard() {}, onItinerary },
+    });
+    const [, options, opened] = requests.slice(before);
+    const output = (req: Req) => JSON.parse((req.body.input as { output: string }[])[0].output);
+    expect(output(options)).toEqual({ options: [{ id: published, title: "Giornata al mare per coppie", days: 1, duration_label: null, stops: ["Isola Bella"] }] });
+    expect(output(opened)).toEqual({ status: "not_found" });
+    expect(onItinerary).not.toHaveBeenCalled();
   });
 });
 

@@ -1,32 +1,39 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { ActionMessage, SubmitButton } from "@/features/admin/forms";
+import { ActionMessage } from "@/features/admin/forms";
 import { initialState, type ActionState } from "@/features/admin/action-state";
 import { Button, Field, inputClass, Panel } from "@/features/admin/ui";
 import { ActivityPreview } from "@/features/admin/ActivityPreview";
 import { useUnsavedChanges } from "@/features/admin/unsaved";
+import { imageUrl } from "@/lib/image-url";
+import { guessPlaceKind, PLACE_KINDS, placeFacts, standardFields, usesStandardField, type PlaceKind } from "@/lib/place-kinds";
+import { PlaceAttributesFields } from "./PlaceAttributesFields";
+import { ImageUpload } from "./ImageUpload";
 import type { ActivityCard } from "@/lib/types";
 import type { ActivityRecord } from "@/server/admin/activities";
 
 type Values = Omit<ActivityRecord, "id">;
-type TextKey = Exclude<keyof Values, "images">;
+type TextKey = Exclude<keyof Values, "images" | "kind" | "attributes">;
 
 const EMPTY: Values = {
   name: "", category: null, email: null, address: null, phone_number: null, website: null, google_maps_url: null,
   description: null, audio_guide_text: null, menu: null, prices: null, opening_hours: null, ticket_info: null,
-  offers: null, specialties: null, proposals: null, images: [],
+  offers: null, specialties: null, proposals: null, kind: null, attributes: {}, images: [],
 };
 
 export function ActivityForm({
   initial,
   categories,
   action,
+  uploadsEnabled,
 }: {
   initial?: ActivityRecord;
   categories: string[];
+  uploadsEnabled: boolean;
   action: (prev: ActionState, form: FormData) => Promise<ActionState>;
 }) {
+  const [uploading, setUploading] = useState(false);
   const [values, setValues] = useState<Values>(initial ?? EMPTY);
   const [saved, setSaved] = useState(() => JSON.stringify(initial ?? EMPTY));
   const serialized = JSON.stringify(values);
@@ -37,11 +44,13 @@ export function ActivityForm({
   }, initialState);
   const dirty = saved !== serialized;
   useUnsavedChanges(dirty);
+  const suggested = !values.kind && guessPlaceKind(values.category);
   const card: ActivityCard = {
     id: initial?.id ?? 0, name: values.name, category: values.category, description: values.description,
+    kind: values.kind, facts: placeFacts(values.kind, values.attributes, "it"),
     address: values.address, phone: values.phone_number, website: values.website, mapsUrl: values.google_maps_url,
-    menu: values.menu, prices: values.prices, openingHours: values.opening_hours, ticketInfo: values.ticket_info,
-    offers: values.offers, specialties: values.specialties, audioGuideText: values.audio_guide_text,
+    menu: usesStandardField(values.kind, "menu") ? values.menu : null, prices: usesStandardField(values.kind, "prices") ? values.prices : null, openingHours: usesStandardField(values.kind, "opening_hours") ? values.opening_hours : null, ticketInfo: usesStandardField(values.kind, "ticket_info") ? values.ticket_info : null,
+    offers: usesStandardField(values.kind, "offers") ? values.offers : null, specialties: usesStandardField(values.kind, "specialties") ? values.specialties : null, audioGuideText: values.audio_guide_text,
     images: [...values.images].sort((a, b) => Number(b.is_main) - Number(a.is_main))
       .filter((image) => image.url).map((image) => ({ url: image.url, alt: image.description })),
     lang: "it",
@@ -62,7 +71,7 @@ export function ActivityForm({
 
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,0.55fr)]">
-      <form action={formAction}>
+      <form action={formAction} onSubmit={(event) => { if (uploading) event.preventDefault(); }}>
         <input type="hidden" name="payload" value={serialized} />
         <fieldset disabled={pending} className="min-w-0 space-y-6">
           <ActionMessage state={state} />
@@ -80,6 +89,15 @@ export function ActivityForm({
                       <option key={c} value={c} />
                     ))}
                   </datalist>
+                </Field>
+                <Field label="Tipo di luogo" hint={suggested ? `Suggerito dalla categoria: ${PLACE_KINDS[suggested].label.it}` : undefined} error={err("kind")}>
+                  <select className={inputClass} value={values.kind ?? ""} onChange={(event) => {
+                    const kind = (event.target.value || null) as PlaceKind | null;
+                    setValues((v) => ({ ...v, kind }));
+                  }}>
+                    <option value="">Generico</option>
+                    {Object.entries(PLACE_KINDS).map(([kind, info]) => <option key={kind} value={kind}>{info.label.it}</option>)}
+                  </select>
                 </Field>
                 <Field label="Email del referente" hint="Uso interno, non mostrata ai visitatori" error={err("email")}>
                   <input {...text("email")} type="email" />
@@ -116,12 +134,17 @@ export function ActivityForm({
           <div id="dettagli" className="scroll-mt-4">
             <Panel title="Dettagli pratici">
               <div className="grid gap-4 md:grid-cols-2">
-                <Field label="Orari"><textarea {...text("opening_hours")} rows={3} /></Field>
-                <Field label="Biglietti"><textarea {...text("ticket_info")} rows={3} /></Field>
-                <Field label="Prezzi"><textarea {...text("prices")} rows={3} /></Field>
-                <Field label="Menu"><textarea {...text("menu")} rows={3} /></Field>
-                <Field label="Specialità"><textarea {...text("specialties")} rows={3} /></Field>
-                <Field label="Offerte"><textarea {...text("offers")} rows={3} /></Field>
+                {(Object.keys(standardFields) as (keyof typeof standardFields)[]).filter((key) => usesStandardField(values.kind, key)).map((key) => (
+                  <Field key={key} label={standardFields[key]} error={err(key)}><textarea {...text(key)} rows={3} /></Field>
+                ))}
+                <PlaceAttributesFields kind={values.kind} values={values.attributes} error={err} onChange={(key, value) => {
+                  setValues((current) => {
+                    const attributes = { ...current.attributes };
+                    if (value === undefined) delete attributes[key];
+                    else attributes[key] = value;
+                    return { ...current, attributes };
+                  });
+                }} />
                 <Field label="Proposte" hint="Usate nella ricerca dell'assistente, non mostrate nella scheda" className="md:col-span-2">
                   <textarea {...text("proposals")} rows={3} />
                 </Field>
@@ -131,16 +154,21 @@ export function ActivityForm({
 
           <div id="immagini" className="scroll-mt-4"><Panel
             title={`Immagini (${values.images.length})`}
-            actions={
+            actions={!uploadsEnabled && (
               <Button
                 size="sm"
                 variant="ghost"
-                onClick={() => setValues((v) => ({ ...v, images: [...v.images, { url: "", thumbnail_url: null, description: null, is_main: v.images.length === 0 }] }))}
+                disabled={uploading || values.images.length >= 30}
+                onClick={() => setValues((v) => ({ ...v, images: [...v.images, { url: "", cloudinary_public_id: null, thumbnail_url: null, description: null, is_main: v.images.length === 0 }] }))}
               >
-                Aggiungi immagine
+                Aggiungi da URL
               </Button>
-            }
+            )}
           >
+            <ImageUpload activityId={initial?.id} enabled={uploadsEnabled} remaining={30 - values.images.length}
+              onBusy={setUploading} onUploaded={(image) => setValues((v) => ({
+                ...v, images: [...v.images, { ...image, thumbnail_url: null, description: null, is_main: v.images.length === 0 }],
+              }))} />
             {values.images.length === 0 ? (
               <p className="text-sm text-lagoon-700/60">Nessuna immagine.</p>
             ) : (
@@ -149,23 +177,22 @@ export function ActivityForm({
                   <li key={i} className="flex flex-wrap items-start gap-3 rounded-xl bg-sand-50 p-3">
                     {img.url ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={img.url} alt="" className="size-20 rounded-lg object-cover" />
+                      <img src={imageUrl(img.url, { w: 160, h: 160 })} alt="" className="size-20 rounded-lg object-cover" />
                     ) : (
                       <span className="size-20 rounded-lg bg-sand-200" />
                     )}
                     <div className="grid min-w-64 flex-1 gap-2">
-                      <Field label="URL" error={err(`images.${i}.url`)}>
+                      {!img.cloudinary_public_id && <Field label="URL" error={err(`images.${i}.url`)}>
                         <input value={img.url} onChange={(e) => setImage(i, { url: e.target.value })} className={inputClass} placeholder="https://…" />
-                      </Field>
-                      <Field label="URL miniatura" hint="Facoltativo. Usato negli elenchi e sulla mappa." error={err(`images.${i}.thumbnail_url`)}>
+                      </Field>}
+                      {!img.cloudinary_public_id && <Field label="URL miniatura" hint="Facoltativo. Usato negli elenchi e sulla mappa." error={err(`images.${i}.thumbnail_url`)}>
                         <input type="url" value={img.thumbnail_url ?? ""} onChange={(e) => setImage(i, { thumbnail_url: e.target.value })} className={inputClass} placeholder="https://…" />
+                      </Field>}
+                      <Field label="Testo alternativo *" error={err(`images.${i}.description`)}>
+                        <input required maxLength={500} value={img.description ?? ""}
+                          onChange={(e) => setImage(i, { description: e.target.value })}
+                          className={inputClass} placeholder="Descrivi brevemente quello che si vede" />
                       </Field>
-                      <input
-                        value={img.description ?? ""}
-                        onChange={(e) => setImage(i, { description: e.target.value })}
-                        className={inputClass}
-                        placeholder="Descrizione (testo alternativo per l'accessibilità)"
-                      />
                     </div>
                     <div className="flex flex-col items-end gap-2">
                       <label className="flex items-center gap-2 text-sm">
@@ -187,7 +214,7 @@ export function ActivityForm({
           <div className="sticky bottom-4 flex justify-end">
             <div className="flex items-center gap-3 rounded-2xl bg-white/90 p-2 shadow-lg ring-1 ring-lagoon-900/10 backdrop-blur">
               {dirty && <span className="text-xs text-amber-900">Modifiche da salvare</span>}
-              <SubmitButton variant="accent">{initial ? "Salva modifiche" : "Crea attività"}</SubmitButton>
+              <Button type="submit" disabled={uploading} variant="accent">{initial ? "Salva modifiche" : "Crea attività"}</Button>
             </div>
           </div>
         </fieldset>

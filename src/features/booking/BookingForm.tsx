@@ -1,0 +1,78 @@
+"use client";
+
+import { useId, useRef, useState } from "react";
+import { BOOKING, type Lang } from "@/lib/i18n";
+
+const control = "mt-1 block w-full rounded-xl border border-lagoon-900/20 bg-white px-3 py-2 text-sm text-lagoon-900 focus-visible:outline-2 focus-visible:outline-terracotta-500";
+
+export function BookingForm({ activityId, activityName, lang, onDone }: {
+  activityId: number;
+  activityName: string;
+  lang: Lang;
+  onDone: () => void;
+}) {
+  const titleId = useId();
+  const request = useRef<{ activityId: number; key: string } | null>(null);
+  const [status, setStatus] = useState<"idle" | "sending" | "pending" | "emailUnavailable">("idle");
+  const [error, setError] = useState("");
+  const copy = BOOKING[lang];
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (status !== "idle") return;
+    if (request.current?.activityId !== activityId) request.current = { activityId, key: crypto.randomUUID() };
+    const fields = Object.fromEntries(new FormData(event.currentTarget));
+    setStatus("sending");
+    setError("");
+    const response = await fetch("/api/bookings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...fields, activityId, requestKey: request.current.key, partySize: Number(fields.partySize),
+        consent: fields.consent === "on", language: lang,
+      }),
+    }).catch(() => null);
+
+    if (response?.ok) {
+      const result = await response.json().catch(() => null);
+      setStatus(result?.emailDelivered === false ? "emailUnavailable" : "pending");
+      onDone();
+      return;
+    }
+    setStatus("idle");
+    setError(response?.status === 400 ? copy.invalid : response?.status === 404 ? copy.unavailable :
+      response?.status === 429 ? copy.limited : copy.error);
+  }
+
+  return <section aria-labelledby={titleId} lang={lang} className="overflow-hidden rounded-3xl bg-sand-50 text-lagoon-900 shadow-xl shadow-black/20">
+    <header className="bg-lagoon-900 p-5 text-sand-50">
+      <h2 id={titleId} className="font-display text-2xl">{copy.title}</h2>
+      <p className="mt-1 text-sm text-sand-100">{activityName}</p>
+    </header>
+    {status === "pending" || status === "emailUnavailable" ? (
+      <div role="status" className="space-y-2 p-5 text-sm">
+        <p>{copy.pending}</p>
+        {status === "emailUnavailable" && <p>{copy.emailUnavailable}</p>}
+      </div>
+    ) : <form onSubmit={submit} className="p-5">
+      <fieldset disabled={status === "sending"} className="grid gap-3 text-sm sm:grid-cols-2">
+        <label className="sm:col-span-2">{copy.name}<input className={control} name="visitorName" autoComplete="name" required minLength={2} maxLength={120} /></label>
+        <label>{copy.email}<input className={control} name="email" type="email" autoComplete="email" required maxLength={254} /></label>
+        <label>{copy.phone}<input className={control} name="phone" type="tel" autoComplete="tel" maxLength={35} /></label>
+        <label>{copy.date}<input className={control} name="date" type="date" required /></label>
+        <label>{copy.time}<input className={control} name="time" type="time" required /></label>
+        <label>{copy.party}<input className={control} name="partySize" type="number" defaultValue={2} min={1} max={100} required /></label>
+        <label className="sm:col-span-2">{copy.notes}<textarea className={control} name="notes" rows={3} maxLength={1000} /></label>
+        <label hidden aria-hidden="true">Website<input name="website" tabIndex={-1} autoComplete="off" /></label>
+        <label className="flex items-start gap-2 sm:col-span-2">
+          <input className="mt-1" name="consent" type="checkbox" required />
+          <span>{copy.privacy}</span>
+        </label>
+        {error && <p role="alert" className="text-red-700 sm:col-span-2">{error}</p>}
+        <button type="submit" className="rounded-2xl bg-terracotta-600 px-4 py-3 font-semibold text-white hover:bg-terracotta-700 disabled:opacity-70 sm:col-span-2">
+          {status === "sending" ? copy.sending : copy.send}
+        </button>
+      </fieldset>
+    </form>}
+  </section>;
+}

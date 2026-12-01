@@ -1,10 +1,12 @@
 import type { Lang } from "./i18n";
+import type { PlaceKind } from "./place-kinds";
 
 /** Public shape of an activity card, as sent to the browser. */
 export type ActivityCard = {
   id: number;
   name: string;
   category: string | null;
+  kind?: PlaceKind | null;
   description: string | null;
   address: string | null;
   phone: string | null;
@@ -20,12 +22,14 @@ export type ActivityCard = {
   images: { url: string; alt: string | null }[];
   lang: Lang;
   partner?: boolean;
+  facts?: { label: string; value: string }[];
 };
 
 export type MapPoint = {
   id: number;
   name: string;
   category: string | null;
+  kind?: PlaceKind | null;
   lat: number;
   lng: number;
   image?: string;
@@ -35,11 +39,22 @@ export type MapPoint = {
 export type MapRoute = { id: number; title: string; stops: number[] };
 export type MapData = { points: MapPoint[]; routes: MapRoute[] };
 
+export type VisitorItinerary = {
+  id: number;
+  title: string;
+  description: string | null;
+  days: number;
+  durationLabel?: string | null;
+  stops: { title: string; day: number; start: string; end: string; activityId?: number; description?: string }[];
+};
+
 /** Events streamed from /api/chat to the browser (one JSON object per SSE `data:` line). */
 export type ChatEvent =
   | { type: "session"; sessionId: string; responseId: string; note?: string }
   | { type: "language"; lang: Lang }
   | { type: "delta"; text: string }
   | { type: "card"; card: ActivityCard }
+  | { type: "booking"; activityId: number; activityName: string }
+  | { type: "itinerary"; itinerary: VisitorItinerary }
   | { type: "error"; code: "rate_limited" | "upstream" | "bad_request" }
   | { type: "done" };

@@ -4,20 +4,20 @@ import L from "leaflet";
 import { useEffect, useMemo, useState } from "react";
 import { Circle, CircleMarker, Marker, Polyline, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import type { MapPoint } from "@/lib/types";
-import { groupStyle, mapCategory, type Group } from "./categories";
+import { groupStyle, mapPlaceCategory, placeIcons, type Group } from "./categories";
 import { gridClusters, type Coordinates } from "./geo";
 
 const icons = new Map<string, L.DivIcon>();
 
-function placeIcon(group: Group, selected: boolean, number?: string) {
-  const key = `${group}/${selected}/${number ?? ""}`;
+function placeIcon(group: Group, selected: boolean, number?: string, kind?: MapPoint["kind"]) {
+  const key = `${group}/${kind ?? ""}/${selected}/${number ?? ""}`;
   const cached = icons.get(key);
   if (cached) return cached;
   const { color, icon } = groupStyle(group);
   const size = selected ? 42 : 32;
   const detail = number
     ? `<text x="16" y="21" fill="white" text-anchor="middle" font-family="sans-serif" font-size="${number.length > 3 ? 10 : 14}" font-weight="700">${number}</text>`
-    : `<path d="${icon}" transform="translate(6 6) scale(.83)" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`;
+    : `<path d="${kind ? placeIcons[kind] ?? icon : icon}" transform="translate(6 6) scale(.83)" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`;
   const marker = L.divIcon({
     className: "taoleia-map-marker",
     iconSize: [size, size + 8], iconAnchor: [size / 2, size + 8],
@@ -90,7 +90,7 @@ export function MapMarkers({ points, stops, selected, nearby, radius, hereLabel,
     const isSelected = selected === point.id;
     return (
       <Marker key={point.id} position={position(point)} title={point.name} alt={point.name}
-        icon={placeIcon(mapCategory(point.category)?.group ?? "other", isSelected, number)}
+        icon={placeIcon(mapPlaceCategory(point)?.group ?? "other", isSelected, number, point.kind)}
         zIndexOffset={isSelected ? 800 : number ? 300 : 0}
         eventHandlers={{ click: () => onSelect(point.id) }}>
         <Tooltip direction="top" offset={[0, -30]}>{point.name}</Tooltip>

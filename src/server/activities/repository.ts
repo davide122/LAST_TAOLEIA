@@ -1,10 +1,12 @@
 import "server-only";
+import { placeFacts, PlaceKindSchema, usesStandardField, type PlaceKind } from "@/lib/place-kinds";
+import { imageUrl } from "@/lib/image-url";
 import { query } from "../db";
 import type { Lang } from "@/lib/i18n";
 import type { ActivityCard, MapPoint, MapRoute } from "@/lib/types";
 import { dateInRome } from "../sponsorship/dates";
 import { PARTNER_LABEL_SQL, partnerDisclosureKey } from "../settings";
-import { latLngFromMapsUrl, normalize } from "./text";
+import { latLngFromMapsUrl } from "./text";
 
 /**
  * All reads of the `activities` table for the public site go through here.
@@ -17,6 +19,8 @@ type ActivityRow = {
   /** The original Italian name, which visitors often use whatever their language. */
   base_name: string;
   category: string | null;
+  kind?: PlaceKind | null;
+  attributes?: unknown;
   description: string | null;
   address: string | null;
   phone_number: string | null;
@@ -37,7 +41,7 @@ const SELECT_LOCALIZED = `
     a.id,
     COALESCE(NULLIF(t.name, ''), a.name)                         AS name,
     a.name                                                       AS base_name,
-    a.category,
+    a.category, a.kind, a.attributes,
     COALESCE(NULLIF(t.description, ''), a.description)           AS description,
     a.address,
     a.phone_number,
@@ -120,23 +124,26 @@ export async function toCard(row: ActivityRow, lang: Lang): Promise<ActivityCard
        FROM activities a WHERE a.id = $1`,
     [row.id, dateInRome(), partnerDisclosureKey],
   );
+  const kind = PlaceKindSchema.safeParse(row.kind).data ?? null;
   return {
     id: row.id,
     name: row.name.trim(),
     category: row.category,
+    kind,
+    facts: placeFacts(kind, row.attributes ?? {}, lang),
     description: row.description,
     address: row.address,
     phone: row.phone_number,
     website: normalizeWebsite(row.website),
     mapsUrl: row.google_maps_url,
-    menu: row.menu,
-    prices: row.prices,
-    openingHours: row.opening_hours,
-    ticketInfo: row.ticket_info,
-    offers: row.offers,
-    specialties: row.specialties,
+    menu: usesStandardField(kind, "menu") ? row.menu : null,
+    prices: usesStandardField(kind, "prices") ? row.prices : null,
+    openingHours: usesStandardField(kind, "opening_hours") ? row.opening_hours : null,
+    ticketInfo: usesStandardField(kind, "ticket_info") ? row.ticket_info : null,
+    offers: usesStandardField(kind, "offers") ? row.offers : null,
+    specialties: usesStandardField(kind, "specialties") ? row.specialties : null,
     audioGuideText: row.audio_guide_text,
-    images: details?.images ?? [],
+    images: (details?.images ?? []).map((image) => ({ ...image, url: imageUrl(image.url, { w: 800, h: 450 }) })),
     ...(details?.partner ? { partner: true } : {}),
     lang,
   };
@@ -158,10 +165,10 @@ function normalizeWebsite(url: string | null): string | null {
 
 async function mapActivities(lang: Lang) {
   const rows = await query<{
-    id: number; name: string; base_name: string; category: string | null; image: string | null;
+    id: number; name: string; category: string | null; kind: PlaceKind | null; image: string | null;
     sponsored: boolean; google_maps_url: string | null; latitude: number | null; longitude: number | null;
   }>(
-    `SELECT a.id, a.name AS base_name, COALESCE(NULLIF(t.name, ''), a.name) AS name, a.category,
+    `SELECT a.id, COALESCE(NULLIF(t.name, ''), a.name) AS name, a.category, a.kind,
             a.google_maps_url, a.latitude, a.longitude,
             (SELECT COALESCE(NULLIF(thumbnail_url, ''), image_url) FROM activity_images i WHERE i.activity_id = a.id
               ORDER BY is_main DESC NULLS LAST, id LIMIT 1) AS image,
@@ -178,39 +185,32 @@ async function mapActivities(lang: Lang) {
     if (!coords) return [];
     const [lat, lng] = coords;
     if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return [];
-    const point: MapPoint = { id: row.id, name: row.name, category: row.category, lat, lng,
+    const point: MapPoint = { id: row.id, name: row.name, category: row.category, kind: PlaceKindSchema.safeParse(row.kind).data ?? null, lat, lng,
       ...(row.image && { image: row.image }), ...(row.sponsored && { sponsored: true }) };
-    return [{ point, baseName: row.base_name }];
+    return [point];
   });
 }
 
 export async function listMapPoints(lang: Lang): Promise<MapPoint[]> {
-  return (await mapActivities(lang)).map(({ point }) => point);
+  return mapActivities(lang);
 }
 
 export async function getPublicMap(lang: Lang) {
   const [activities, itineraries] = await Promise.all([
     mapActivities(lang),
-    query<{ id: number; title: string; stops: string[] }>(
-      `SELECT i.id, i.title, array_agg(s.title ORDER BY s.day_index, s.start_time, s.id) AS stops
+    query<{ id: number; title: string; stops: number[] }>(
+      `SELECT i.id, i.title, array_agg(s.activity_id ORDER BY s.day_index, s.start_time, s.id) AS stops
          FROM itineraries i JOIN itinerary_activities s ON s.itinerary_id = i.id
+        WHERE i.published AND s.activity_id IS NOT NULL
         GROUP BY i.id ORDER BY i.title, i.id`,
     ),
   ]);
-  const byName = new Map<string, number>();
-  for (const { point, baseName } of activities) {
-    const name = normalize(baseName);
-    const previous = byName.get(name);
-    if (previous === undefined || point.id < previous) byName.set(name, point.id);
-  }
+  const mappedIds = new Set(activities.map(({ id }) => id));
   const routes: MapRoute[] = itineraries.flatMap((itinerary) => {
-    const stops = itinerary.stops.flatMap((name) => {
-      const match = byName.get(normalize(name));
-      return match === undefined ? [] : [match];
-    });
+    const stops = itinerary.stops.filter((id) => mappedIds.has(id));
     return stops.length ? [{ ...itinerary, stops }] : [];
   });
-  return { points: activities.map(({ point }) => point), routes };
+  return { points: activities, routes };
 }
 
 export async function getActivityCardById(id: number, lang: Lang): Promise<ActivityCard | null> {

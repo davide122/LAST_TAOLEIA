@@ -19,6 +19,24 @@ describe("activity search", () => {
     expect(r.status === "found" && r.card.images[0]?.url).toBe("https://example.com/teatro.jpg");
   });
 
+  it("localizes type-specific facts and keeps booking contact details private", async () => {
+    const { ActivityInput, saveActivity } = await import("./admin/activities");
+    const { getActivityCardById } = await import("./activities/repository");
+    const input = {
+      name: "Chiesa di prova", kind: "church", menu: "Menu storico", prices: "Prezzo storico", ticket_info: "Biglietto al museo",
+      attributes: { era: { it: "Settecento", en: "Eighteenth century" }, photography: false, reservable: true, booking_email: "staff@example.test" },
+      images: [],
+    };
+    expect(ActivityInput.safeParse({ ...input, kind: "hotel", attributes: { stars: 9 } }).success).toBe(false);
+    const id = await saveActivity(null, ActivityInput.parse(input));
+    const card = await getActivityCardById(id, "en");
+    expect(card).toMatchObject({
+      kind: "church", menu: null, prices: null, ticketInfo: "Biglietto al museo",
+      facts: [{ label: "Era or century", value: "Eighteenth century" }, { label: "Photography allowed", value: "No" }, { label: "Bookable", value: "Yes" }],
+    });
+    expect(JSON.stringify(card)).not.toContain("staff@example.test");
+  });
+
   it("opens a partial Italian name while chatting in English", async () => {
     const { searchActivity } = await import("./activities/search");
     const r = await searchActivity("Teatro Antico", "en");
@@ -150,8 +168,8 @@ describe("admin data", () => {
       name: "Museo di prova",
       category: "Musei",
       images: [
-        { url: "https://example.com/a.jpg", description: null, is_main: false },
-        { url: "https://example.com/b.jpg", description: null, is_main: false },
+        { url: "https://example.com/a.jpg", description: "Facciata", is_main: false },
+        { url: "https://example.com/b.jpg", description: "Ingresso", is_main: false },
       ],
     });
     const id = await saveActivity(null, input);
@@ -336,21 +354,32 @@ describe("backoffice operations", () => {
     expect(row).toMatchObject({ opens: 1, cost_per_open: expect.any(Number), all_cents: expect.any(Number) });
   });
 
-  it("discloses active sponsorship only when enabled and matches itinerary stops by base name", async () => {
+  it("discloses active sponsorship only when enabled and uses linked stops of published itineraries", async () => {
     const { query } = await import("./db");
     const { getActivityCardById, getPublicMap } = await import("./activities/repository");
     const { searchActivity } = await import("./activities/search");
     const { setPartnerLabels } = await import("./settings");
-    const [itinerary] = await query<{ id: number }>(
-      "INSERT INTO itineraries (title, days) VALUES ($1, 1) RETURNING id", ["Tappe di prova"],
-    );
-    const itineraryId = itinerary!.id;
+    const { saveItinerary, ItineraryInput } = await import("./admin/itineraries");
+    const { getPublishedItinerary, suggestItineraries } = await import("./itineraries/public");
+    const itinerary = ItineraryInput.parse({
+      title: "Tappe di prova famiglie", days: 1, description: "", cover_image: "",
+      stops: [
+        { title: "Teatro Antico di Taormina", description: "", day_index: 0, start_time: "10:00", end_time: "11:00" },
+        { title: "Tappa inesistente", description: "", day_index: 0, start_time: "11:00", end_time: "12:00" },
+        { title: "Sosta al mare", description: "", day_index: 0, start_time: "12:00", end_time: "13:00", activity_id: 2, activity_link_manual: true },
+      ],
+    });
+    const itineraryId = await saveItinerary(null, itinerary);
     try {
-      await query(
-        `INSERT INTO itinerary_activities (itinerary_id, title, day_index, start_time, end_time)
-         VALUES ($1, $2, 0, '10:00', '11:00'), ($1, $3, 0, '11:00', '12:00'), ($1, $4, 0, '12:00', '13:00')`,
-        [itineraryId, "Teatro Antico di Taormina", "Tappa inesistente", "Isola Bella"],
-      );
+      expect(await suggestItineraries("un giorno famiglie")).toEqual([]);
+      expect(await getPublishedItinerary(itineraryId, "en")).toBeNull();
+      expect((await getPublicMap("en")).routes.some((route) => route.id === itineraryId)).toBe(false);
+      await saveItinerary(itineraryId, { ...itinerary, published: true });
+      expect(await suggestItineraries("un giorno famiglie")).toMatchObject([{ id: itineraryId, days: 1 }]);
+      expect((await getPublishedItinerary(itineraryId, "en"))?.stops).toMatchObject([
+        { activityId: 1, title: "Ancient Theatre of Taormina", day: 1 }, { title: "Tappa inesistente" },
+        { activityId: 2, title: "Sosta al mare" },
+      ]);
       expect(await getActivityCardById(2, "it")).toHaveProperty("partner", true);
       expect(await searchActivity("Isola Bella", "it")).toMatchObject({ status: "found", card: { partner: true } });
       const map = await getPublicMap("en");

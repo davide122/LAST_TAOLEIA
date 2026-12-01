@@ -3,7 +3,7 @@
  * - Pages: network first, falling back to the cached page, then to /offline.
  * - API calls are never cached: answers, voice and admin data must always be live.
  */
-const VERSION = "taoleia-v2"; // bump when precached assets change
+const VERSION = "taoleia-v3"; // bump when precached assets or caching rules change
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
 const PRECACHE = ["/offline", "/sfondo-blur.webp", "/taoleia-rest.webp", "/android-chrome-192x192.png"];
@@ -26,14 +26,14 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/admin")) return;
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/admin") || url.pathname === "/partner" || url.pathname.startsWith("/partner/")) return;
 
   if (request.mode === "navigate") {
     event.respondWith(
       fetch(request)
         .then((res) => {
           const copy = res.clone();
-          if (res.ok) caches.open(PAGES).then((c) => c.put(request, copy));
+          if (res.ok && !/private|no-store/i.test(res.headers.get("Cache-Control") ?? "")) caches.open(PAGES).then((c) => c.put(request, copy));
           return res;
         })
         .catch(async () => (await caches.match(request)) || (await caches.match("/offline"))),

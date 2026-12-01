@@ -14,6 +14,7 @@ const NAV = [
   { href: "/admin/itineraries", label: "Itinerari" },
   { href: "/admin/conversations", label: "Conversazioni" },
   { href: "/admin/newsletter", label: "Newsletter" },
+  { href: "/admin/bookings", label: "Prenotazioni", admin: true },
   { href: "/admin/partners", label: "Partner", admin: true },
   { href: "/admin/audit", label: "Registro modifiche", admin: true },
   { href: "/admin/users", label: "Amministratori", admin: true },

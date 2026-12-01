@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { toLang, type Lang } from "@/lib/i18n";
 import type { ChatEvent } from "@/lib/types";
+import { normalize } from "@/server/activities/text";
 import { runAgentTurn } from "@/server/agent/run";
 import { detectLanguageSwitch } from "@/server/agent/prompt";
 import { directCard } from "@/server/agent/direct";
@@ -51,6 +52,7 @@ export async function POST(req: Request) {
       if (switched) send({ type: "language", lang: switched });
 
       const cards: { id: number; name: string }[] = [];
+      const candidates = new Map<string, number>();
       try {
         // A place named outright: open its card ourselves, no model call.
         const direct = switched ? null : await directCard(message, lang);
@@ -76,6 +78,15 @@ export async function POST(req: Request) {
           signal: req.signal,
           callbacks: {
             onResponseId: () => {},
+            onSuggestions: (options) => {
+              for (const option of options) {
+                const name = normalize(option.name);
+                const previous = candidates.get(name);
+                candidates.set(name, previous === undefined || previous === option.id ? option.id : 0);
+              }
+            },
+            onBooking: (activity) => send({ type: "booking", activityId: activity.id, activityName: activity.name }),
+            onItinerary: (itinerary) => send({ type: "itinerary", itinerary }),
             onText: (delta) => send({ type: "delta", text: delta }),
             onCard: (card) => {
               cards.push({ id: card.id, name: card.name });
@@ -86,9 +97,19 @@ export async function POST(req: Request) {
         send({ type: "session", sessionId, responseId });
 
         const conversationId = await ensureConversation({ sessionId, responseId, lang, userAgent });
+        // Count only returned place names that actually became tappable suggestions.
+        const suggestionIds = new Set<number>();
+        for (const match of text.matchAll(/_([^_\n]{1,60})_/g)) {
+          const id = candidates.get(normalize(match[1]));
+          if (id) suggestionIds.add(id);
+        }
+        const metadata = {
+          ...(cards.length && { cards }),
+          ...(suggestionIds.size && { suggestions: [...suggestionIds] }),
+        };
         await logMessages(conversationId, [
           { role: "user", content: message },
-          { role: "assistant", content: text, metadata: cards.length ? { cards } : undefined },
+          { role: "assistant", content: text, metadata: cards.length || suggestionIds.size ? metadata : undefined },
         ]);
       } catch (err) {
         if (!req.signal.aborted) {

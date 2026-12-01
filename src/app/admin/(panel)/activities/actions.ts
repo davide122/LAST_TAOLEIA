@@ -35,6 +35,9 @@ export async function saveActivityAction(id: number | null, _prev: ActionState, 
   try {
     savedId = await saveActivity(EntityId.nullable().parse(id), parsed.data, actor);
   } catch (err) {
+    if (err instanceof Error && err.message === "invalid_upload") {
+      return { ok: false, message: "Non è stato possibile verificare le foto caricate. Controlla formato e dimensioni (massimo 10 MB)." };
+    }
     console.error("[admin] saveActivity", err);
     return { ok: false, message: "Salvataggio non riuscito. Riprova." };
   }

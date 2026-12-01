@@ -3,7 +3,7 @@ import { requireAdminPage } from "@/server/auth/guard";
 import { AuditFilters, listAudit } from "@/server/admin/audit";
 import { EmptyState, formatDate, inputClass, PageHeader } from "@/features/admin/ui";
 
-const entities = { activity: "Attività", payment: "Pagamento", itinerary: "Itinerario", keyword: "Parola chiave", admin: "Account" };
+const entities = { activity: "Attività", payment: "Pagamento", itinerary: "Itinerario", keyword: "Parola chiave", admin: "Account", partner_user: "Account partner" };
 const actions = { create: "Creazione", update: "Modifica", delete: "Eliminazione" };
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<Record<string, unknown>> }) {

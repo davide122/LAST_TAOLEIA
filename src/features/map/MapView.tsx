@@ -1,5 +1,6 @@
 "use client";
 
+import { imageUrl } from "@/lib/image-url";
 import "leaflet/dist/leaflet.css";
 import "./map.css";
 import Link from "next/link";
@@ -7,7 +8,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerE
 import { MapContainer, TileLayer } from "react-leaflet";
 import { STRINGS, type Lang } from "@/lib/i18n";
 import type { MapData } from "@/lib/types";
-import { categories, groups, groupStyle, mapCategory, normalizeMap, translatedLabel, type Group } from "./categories";
+import { groups, groupStyle, mapPlaceCategory, normalizeMap, translatedLabel, type Group } from "./categories";
 import { mapCopy } from "./copy";
 import { distanceInKm, type Coordinates } from "./geo";
 import { MapMarkers } from "./Markers";
@@ -69,10 +70,14 @@ export default function MapView({ lang, onAsk }: { lang: Lang; onAsk: (name: str
   const distances = useMemo(() => new Map(
     nearby ? points.map((point) => [point.id, distanceInKm(nearby, point)]) : [],
   ), [nearby, points]);
+  const availableCategories = useMemo(() => Array.from(new Map(points.flatMap((point) => {
+    const category = mapPlaceCategory(point);
+    return category ? [[category.id, category] as const] : [];
+  })).values()), [points]);
   const filtered = useMemo(() => {
     const words = normalizeMap(query).split(" ").filter(Boolean);
     const matches = points.filter((point) => {
-      const match = mapCategory(point.category);
+      const match = mapPlaceCategory(point);
       const pointGroup = groupStyle(match?.group ?? "other");
       const searchable = normalizeMap([point.name, point.category, ...(match?.labels ?? []), ...pointGroup.labels].join(" "));
       return (!group || pointGroup.id === group) && (!subcategory || match?.id === subcategory) &&
@@ -190,7 +195,7 @@ export default function MapView({ lang, onAsk }: { lang: Lang; onAsk: (name: str
                 {group && group !== "other" && !route && (
                   <div className="flex flex-wrap gap-1.5" role="group" aria-label={translatedLabel(groupStyle(group).labels, lang)}>
                     <button type="button" className={chip(!subcategory)} aria-pressed={!subcategory} onClick={() => setSubcategory("")}>{copy.all}</button>
-                    {categories.filter((category) => category.group === group).map((category) => (
+                    {availableCategories.filter((category) => category.group === group).map((category) => (
                       <button key={category.id} type="button" className={chip(subcategory === category.id)} aria-pressed={subcategory === category.id}
                         onClick={() => setSubcategory(category.id)}>{translatedLabel(category.labels, lang)}</button>
                     ))}
@@ -232,7 +237,7 @@ export default function MapView({ lang, onAsk }: { lang: Lang; onAsk: (name: str
               <ul className="divide-y divide-lagoon-900/10">
                 {rows.map((point, position) => {
                   const km = distances.get(point.id);
-                  const style = groupStyle(mapCategory(point.category)?.group ?? "other");
+                  const style = groupStyle(mapPlaceCategory(point)?.group ?? "other");
                   return (
                     <li key={route ? `${point.id}/${position}` : point.id}>
                       <button type="button" data-place-id={point.id} onClick={() => select(point.id)}
@@ -240,7 +245,7 @@ export default function MapView({ lang, onAsk }: { lang: Lang; onAsk: (name: str
                         {route ? <span className="grid size-9 shrink-0 place-items-center rounded-full text-sm font-semibold text-white" style={{ backgroundColor: style.color }}>{position + 1}</span> :
                           point.image ? (
                             // eslint-disable-next-line @next/next/no-img-element
-                            <img src={point.image} alt="" className="size-11 shrink-0 rounded-lg object-cover" loading="lazy" />
+                            <img src={imageUrl(point.image, { w: 88, h: 88 })} alt="" className="size-11 shrink-0 rounded-lg object-cover" loading="lazy" />
                           ) : <span className="grid size-11 shrink-0 place-items-center rounded-lg text-white" style={{ backgroundColor: style.color }}>
                             <svg viewBox="0 0 24 24" className="size-5" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={style.icon} /></svg>
                           </span>}

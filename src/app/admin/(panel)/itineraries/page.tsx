@@ -1,7 +1,7 @@
 import { requireAdminPage } from "@/server/auth/guard";
 import Link from "next/link";
 import { listItineraries } from "@/server/admin/itineraries";
-import { ButtonLink, EmptyState, formatDate, PageHeader } from "@/features/admin/ui";
+import { Badge, ButtonLink, EmptyState, formatDate, PageHeader } from "@/features/admin/ui";
 
 export default async function ItinerariesPage() {
   await requireAdminPage();
@@ -20,7 +20,10 @@ export default async function ItinerariesPage() {
           {itineraries.map((it) => (
             <li key={it.id}>
               <Link href={`/admin/itineraries/${it.id}`} className="block rounded-2xl bg-white p-5 shadow-sm ring-1 ring-lagoon-900/5 transition hover:ring-terracotta-400">
-                <p className="font-display text-xl">{it.title}</p>
+                <div className="flex items-start justify-between gap-2">
+                  <p className="font-display text-xl">{it.title}</p>
+                  <Badge tone={it.published ? "good" : "neutral"}>{it.published ? "Pubblicato" : "Bozza"}</Badge>
+                </div>
                 <p className="mt-1 text-sm text-lagoon-700/70">
                   {it.days} {it.days === 1 ? "giorno" : "giorni"} · {it.stops} {it.stops === 1 ? "tappa" : "tappe"}
                 </p>

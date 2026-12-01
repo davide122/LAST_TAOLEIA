@@ -10,7 +10,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   turbopack: {
     rules: {
-      "*.css": {
+      "globals.css": {
         loaders: ["@tailwindcss/turbopack"],
         as: "*.css",
       },
@@ -28,6 +28,9 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      ...["/partner/:path*", "/api/partner/:path*"].map((source) => ({
+        source, headers: [{ key: "Cache-Control", value: "private, no-store" }],
+      })),
       // The service worker must always be revalidated so updates reach visitors.
       { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }] },
     ];

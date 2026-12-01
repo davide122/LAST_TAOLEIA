@@ -1,4 +1,6 @@
-import type { Lang } from "@/lib/i18n";
+import { LANGUAGES, type Lang } from "@/lib/i18n";
+import { PLACE_KINDS } from "@/lib/place-kinds";
+import type { MapPoint } from "@/lib/types";
 
 export const groups = [
   { id: "food", labels: ["Mangiare", "Eat", "Manger", "Comer", "Essen"], color: "#b64727", icon: "M5 3v6a3 3 0 0 0 6 0V3M8 3v18m11-18c-2 2-3 5-3 9h3m0-9v18" },
@@ -51,3 +53,25 @@ export function translatedLabel(labels: readonly string[], lang: Lang) {
 export function groupStyle(group: Group) {
   return groups.find(({ id }) => id === group)!;
 }
+
+export function mapPlaceCategory(point: Pick<MapPoint, "kind" | "category">) {
+  if (point.kind && PLACE_KINDS[point.kind]) {
+    const kind = PLACE_KINDS[point.kind];
+    return { id: kind.icon, group: kind.group, labels: LANGUAGES.map((lang) => kind.label[lang]) };
+  }
+  return mapCategory(point.category);
+}
+
+export const placeIcons: Record<(typeof PLACE_KINDS)[keyof typeof PLACE_KINDS]["icon"], string> = {
+  monument: "m3 8 9-5 9 5H3Zm0 13h18M6 11v7m6-7v7m6-7v7",
+  church: "M12 2v7M9 5h6M5 22V12l7-5 7 5v10H5Zm5 0v-5a2 2 0 0 1 4 0v5",
+  museum: "M4 4h16v16H4Zm4 12 3-5 2 3 2-2 2 4H8Zm7-8h.01",
+  beach: "M3 9a9 9 0 0 1 18 0H3Zm9 0v9m-9 3c3-4 5 4 9 0s6 4 9 0",
+  viewpoint: "m2 20 7-11 5 7 3-4 5 8H2Zm13-14a2 2 0 1 0 4 0 2 2 0 1 0-4 0Z",
+  restaurant: "M5 3v6a3 3 0 0 0 6 0V3M8 3v18m11-18c-2 2-3 5-3 9h3m0-9v18",
+  bar: "M4 4h16l-8 9-8-9Zm8 9v7m-5 0h10",
+  hotel: "M3 18V6m18 12v-6a2 2 0 0 0-2-2h-7v6M3 16h18M6 9h3v3H6z",
+  tour: "M12 22 5 19l-3 2V5l3-2 7 3 7-3 3 2v16l-3-2-7 3Zm0-16v16M5 3v16m14-16v16",
+  shop: "M3 9h18l-2 12H5L3 9Zm5 1V7a4 4 0 1 1 8 0v3",
+  event: "M4 5h16v15H4Zm0 5h16M8 3v4m8-4v4m-4 6v4m-2-2h4",
+};

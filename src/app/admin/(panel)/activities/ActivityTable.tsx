@@ -1,5 +1,6 @@
 "use client";
 
+import { imageUrl } from "@/lib/image-url";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useRef, useState, useTransition } from "react";
@@ -119,7 +120,7 @@ export function ActivityTable({ items, categories, showSponsorship }: {
                     <Link href={`/admin/activities/${item.id}`} prefetch={false} className="flex items-center gap-3 hover:underline">
                       {item.image ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={item.image} alt="" loading="lazy" className="size-10 shrink-0 rounded-lg object-cover" />
+                        <img src={imageUrl(item.image, { w: 80, h: 80 })} alt="" loading="lazy" className="size-10 shrink-0 rounded-lg object-cover" />
                       ) : <span className="size-10 shrink-0 rounded-lg bg-sand-200" />}
                       <span className="font-medium">{item.name}{item.address && <small className="block font-normal text-lagoon-700">{item.address}</small>}</span>
                     </Link>
