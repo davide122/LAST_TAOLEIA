@@ -28,6 +28,15 @@ ALTER TABLE taormina_events
   ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
 
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'taormina_events_time_order'
+                  AND conrelid = 'taormina_events'::regclass) THEN
+    ALTER TABLE taormina_events ADD CONSTRAINT taormina_events_time_order CHECK (ends_at >= starts_at);
+  END IF;
+END;
+$$;
+
 CREATE INDEX IF NOT EXISTS idx_taormina_events_upcoming ON taormina_events(starts_at, id) WHERE published;
 CREATE INDEX IF NOT EXISTS idx_taormina_events_activity ON taormina_events(activity_id);
 
@@ -71,6 +80,8 @@ CREATE TABLE IF NOT EXISTS traffic_sources (
   notes TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE INDEX IF NOT EXISTS idx_bookings_activity_received ON bookings(activity_id, created_at);
 
 CREATE TABLE IF NOT EXISTS partner_report_sends (
   partner_user_id INTEGER NOT NULL REFERENCES partner_users(id) ON DELETE CASCADE,
