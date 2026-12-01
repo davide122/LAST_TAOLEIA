@@ -7,17 +7,19 @@ import { Button, Field, inputClass, Panel } from "@/features/admin/ui";
 import { ActivityPreview } from "@/features/admin/ActivityPreview";
 import { useUnsavedChanges } from "@/features/admin/unsaved";
 import { imageUrl } from "@/lib/image-url";
+import { guessPlaceKind, PLACE_KINDS, placeFacts, standardFields, usesStandardField, type PlaceKind } from "@/lib/place-kinds";
+import { PlaceAttributesFields } from "./PlaceAttributesFields";
 import { ImageUpload } from "./ImageUpload";
 import type { ActivityCard } from "@/lib/types";
 import type { ActivityRecord } from "@/server/admin/activities";
 
 type Values = Omit<ActivityRecord, "id">;
-type TextKey = Exclude<keyof Values, "images">;
+type TextKey = Exclude<keyof Values, "images" | "kind" | "attributes">;
 
 const EMPTY: Values = {
   name: "", category: null, email: null, address: null, phone_number: null, website: null, google_maps_url: null,
   description: null, audio_guide_text: null, menu: null, prices: null, opening_hours: null, ticket_info: null,
-  offers: null, specialties: null, proposals: null, images: [],
+  offers: null, specialties: null, proposals: null, kind: null, attributes: {}, images: [],
 };
 
 export function ActivityForm({
@@ -42,11 +44,13 @@ export function ActivityForm({
   }, initialState);
   const dirty = saved !== serialized;
   useUnsavedChanges(dirty);
+  const suggested = !values.kind && guessPlaceKind(values.category);
   const card: ActivityCard = {
     id: initial?.id ?? 0, name: values.name, category: values.category, description: values.description,
+    kind: values.kind, facts: placeFacts(values.kind, values.attributes, "it"),
     address: values.address, phone: values.phone_number, website: values.website, mapsUrl: values.google_maps_url,
-    menu: values.menu, prices: values.prices, openingHours: values.opening_hours, ticketInfo: values.ticket_info,
-    offers: values.offers, specialties: values.specialties, audioGuideText: values.audio_guide_text,
+    menu: usesStandardField(values.kind, "menu") ? values.menu : null, prices: usesStandardField(values.kind, "prices") ? values.prices : null, openingHours: usesStandardField(values.kind, "opening_hours") ? values.opening_hours : null, ticketInfo: usesStandardField(values.kind, "ticket_info") ? values.ticket_info : null,
+    offers: usesStandardField(values.kind, "offers") ? values.offers : null, specialties: usesStandardField(values.kind, "specialties") ? values.specialties : null, audioGuideText: values.audio_guide_text,
     images: [...values.images].sort((a, b) => Number(b.is_main) - Number(a.is_main))
       .filter((image) => image.url).map((image) => ({ url: image.url, alt: image.description })),
     lang: "it",
@@ -86,6 +90,15 @@ export function ActivityForm({
                     ))}
                   </datalist>
                 </Field>
+                <Field label="Tipo di luogo" hint={suggested ? `Suggerito dalla categoria: ${PLACE_KINDS[suggested].label.it}` : undefined} error={err("kind")}>
+                  <select className={inputClass} value={values.kind ?? ""} onChange={(event) => {
+                    const kind = (event.target.value || null) as PlaceKind | null;
+                    setValues((v) => ({ ...v, kind }));
+                  }}>
+                    <option value="">Generico</option>
+                    {Object.entries(PLACE_KINDS).map(([kind, info]) => <option key={kind} value={kind}>{info.label.it}</option>)}
+                  </select>
+                </Field>
                 <Field label="Email del referente" hint="Uso interno, non mostrata ai visitatori" error={err("email")}>
                   <input {...text("email")} type="email" />
                 </Field>
@@ -121,12 +134,17 @@ export function ActivityForm({
           <div id="dettagli" className="scroll-mt-4">
             <Panel title="Dettagli pratici">
               <div className="grid gap-4 md:grid-cols-2">
-                <Field label="Orari"><textarea {...text("opening_hours")} rows={3} /></Field>
-                <Field label="Biglietti"><textarea {...text("ticket_info")} rows={3} /></Field>
-                <Field label="Prezzi"><textarea {...text("prices")} rows={3} /></Field>
-                <Field label="Menu"><textarea {...text("menu")} rows={3} /></Field>
-                <Field label="Specialità"><textarea {...text("specialties")} rows={3} /></Field>
-                <Field label="Offerte"><textarea {...text("offers")} rows={3} /></Field>
+                {(Object.keys(standardFields) as (keyof typeof standardFields)[]).filter((key) => usesStandardField(values.kind, key)).map((key) => (
+                  <Field key={key} label={standardFields[key]} error={err(key)}><textarea {...text(key)} rows={3} /></Field>
+                ))}
+                <PlaceAttributesFields kind={values.kind} values={values.attributes} error={err} onChange={(key, value) => {
+                  setValues((current) => {
+                    const attributes = { ...current.attributes };
+                    if (value === undefined) delete attributes[key];
+                    else attributes[key] = value;
+                    return { ...current, attributes };
+                  });
+                }} />
                 <Field label="Proposte" hint="Usate nella ricerca dell'assistente, non mostrate nella scheda" className="md:col-span-2">
                   <textarea {...text("proposals")} rows={3} />
                 </Field>

@@ -1,10 +1,12 @@
 import type { Lang } from "./i18n";
+import type { PlaceKind } from "./place-kinds";
 
 /** Public shape of an activity card, as sent to the browser. */
 export type ActivityCard = {
   id: number;
   name: string;
   category: string | null;
+  kind?: PlaceKind | null;
   description: string | null;
   address: string | null;
   phone: string | null;
@@ -20,12 +22,14 @@ export type ActivityCard = {
   images: { url: string; alt: string | null }[];
   lang: Lang;
   partner?: boolean;
+  facts?: { label: string; value: string }[];
 };
 
 export type MapPoint = {
   id: number;
   name: string;
   category: string | null;
+  kind?: PlaceKind | null;
   lat: number;
   lng: number;
   image?: string;

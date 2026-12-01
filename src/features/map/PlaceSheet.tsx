@@ -4,7 +4,7 @@ import { imageUrl } from "@/lib/image-url";
 import { useEffect, useRef, useState } from "react";
 import { STRINGS, type Lang } from "@/lib/i18n";
 import type { ActivityCard, MapPoint } from "@/lib/types";
-import { mapCategory, translatedLabel } from "./categories";
+import { mapPlaceCategory, translatedLabel } from "./categories";
 import { mapCopy } from "./copy";
 import { directionsUrl } from "./geo";
 
@@ -13,7 +13,7 @@ export function PartnerTag({ lang }: { lang: Lang }) {
 }
 
 export function CategoryName({ point, lang }: { point: MapPoint; lang: Lang }) {
-  const match = mapCategory(point.category);
+  const match = mapPlaceCategory(point);
   return match ? translatedLabel(match.labels, lang) : point.category;
 }
 
@@ -102,6 +102,9 @@ export function PlaceSheet({ point, lang, km, onBack, onAsk }: {
           {info && info.length > 0 && <dl className="mt-4 space-y-3 border-t border-sand-200 pt-4 text-sm">
             {info.map(([label, value]) => <div key={label}><dt className="font-semibold">{label}</dt><dd className="whitespace-pre-wrap break-words">{value}</dd></div>)}
           </dl>}
+          {card.facts?.length ? <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+            {card.facts.map(({ label, value }) => <div key={label}><dt className="font-semibold">{label}</dt><dd>{value}</dd></div>)}
+          </dl> : null}
           {card.images.length > 0 && <div className="mt-4 grid grid-cols-2 gap-2">
             {card.images.map((image, index) => (
               // eslint-disable-next-line @next/next/no-img-element

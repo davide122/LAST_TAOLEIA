@@ -5,6 +5,7 @@ export function ActivityPreview({ card }: { card: ActivityCard }) {
   const image = card.images[0];
   const details = [
     ["Indirizzo", card.address], ["Telefono", card.phone], ["Sito web", card.website], ["Orari", card.openingHours],
+    ...(card.facts ?? []).map(({ label, value }) => [label, value]),
     ["Biglietti", card.ticketInfo], ["Prezzi", card.prices], ["Menu", card.menu], ["Specialità", card.specialties], ["Offerte", card.offers],
   ].filter(([, value]) => value?.trim());
   return (

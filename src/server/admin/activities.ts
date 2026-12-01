@@ -3,6 +3,7 @@ import { verifyActivityUpload } from "../activities/cloudinary";
 import { auditedTransaction } from "./audit";
 import type { AdminSession } from "../auth/session";
 import { z } from "zod";
+import { attributeSchema, PlaceKindSchema, type PlaceAttributes } from "@/lib/place-kinds";
 import { LANGUAGES, type Lang } from "@/lib/i18n";
 import { query, queryOne } from "../db";
 import { translateFields } from "../ai/translate";
@@ -133,6 +134,8 @@ const optionalText = z
   .transform((v) => v ?? null);
 
 export const ActivityInput = z.object({
+  kind: PlaceKindSchema.nullish().transform((kind) => kind ?? null),
+  attributes: z.record(z.string(), z.unknown()).default({}),
   name: z.string().trim().min(2, "Il nome è obbligatorio").max(255),
   category: optionalText.refine((v) => !v || v.length <= 100, "Categoria troppo lunga"),
   email: z
@@ -163,12 +166,19 @@ export const ActivityInput = z.object({
       }),
     )
     .max(30),
+}).transform((input, ctx) => {
+  const attributes = attributeSchema(input.kind).safeParse(input.attributes);
+  if (!attributes.success) {
+    for (const issue of attributes.error.issues) ctx.issues.push({ code: "custom", path: ["attributes", ...issue.path], message: "Controlla il valore inserito.", input: input.attributes });
+    return z.NEVER;
+  }
+  return { ...input, attributes: attributes.data as PlaceAttributes };
 });
 export type ActivityInput = z.infer<typeof ActivityInput>;
 
 const COLUMNS = [
   "name", "category", "email", "address", "phone_number", "website", "google_maps_url", "description",
-  "audio_guide_text", "menu", "prices", "opening_hours", "ticket_info", "offers", "specialties", "proposals",
+  "audio_guide_text", "menu", "prices", "opening_hours", "ticket_info", "offers", "specialties", "proposals", "kind", "attributes",
 ] as const;
 
 export type ActivityRecord = { id: number } & Omit<ActivityInput, "images"> & {
