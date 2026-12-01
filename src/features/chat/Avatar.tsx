@@ -24,6 +24,9 @@ const SPRITE_ROW = { eyesHalf: 8, eyesClosed: 9 }; // rows of /taoleia-visemes.w
 // Spring time constants: lips open a little faster than they close, as in speech.
 const OPEN_TAU_MS = 32;
 const CLOSE_TAU_MS = 50;
+const LOOKAHEAD_S = 0.04;
+const BREATH_MS = 4200; // one calm breath
+const NOD_PX = 1.4; // in 720 px space: barely visible, but the face no longer looks frozen
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -97,16 +100,30 @@ export function Avatar({ speaking, thinking }: { speaking: boolean; thinking: bo
     observer.observe(canvas);
     resize();
 
+    // Loudness relative to the recent peak, smoothed: how strongly she is speaking right now.
+    let energy = 0;
+    const readEnergy = (dt: number) => {
+      const level = voiceLevel();
+      if (level === null) return null;
+      peak = Math.max(peak * 0.995, level, 0.02);
+      const target = speakingRef.current ? Math.min(1, level / peak) : 0;
+      energy += (target - energy) * (1 - Math.exp(-dt / 60));
+      return energy;
+    };
+
     const targetViseme = (): Viseme => {
       const clock = voiceClock();
       if (!clock || !speakingRef.current) return "rest";
-      if (clock.timeline?.length) return visemeAt(clock.timeline, clock.time);
+      // Lips get ready slightly before the sound (and audio output has latency): look ahead.
+      if (clock.timeline?.length) return visemeAt(clock.timeline, clock.time + LOOKAHEAD_S);
       // No timings (e.g. an older server): approximate from loudness.
       const level = voiceLevel();
       if (level === null) return "c";
-      peak = Math.max(peak * 0.995, level);
       return visemeFromLevel(level, peak);
     };
+
+    const target: MouthPose = { open: 0, width: 1 };
+    let lastPaint = 0;
 
     const frame = (now: number) => {
       if (cancelled) return;
@@ -114,24 +131,38 @@ export function Avatar({ speaking, thinking }: { speaking: boolean; thinking: bo
       last = now;
 
       if (rest) {
-        const target = POSES[targetViseme()]!;
-        const before = pose.open + pose.width;
+        const shape = POSES[targetViseme()]!;
+        const e = readEnergy(dt);
+        // Stressed syllables open wider, weak ones less, instead of one fixed size per letter.
+        const intensity = e === null ? 1 : 0.6 + 0.65 * e;
+        target.open = shape.open * intensity;
+        target.width = 1 + (shape.width - 1) * Math.min(1, 0.7 + 0.4 * (e ?? 1));
+
         const tau = target.open > pose.open ? OPEN_TAU_MS : CLOSE_TAU_MS;
         const k = 1 - Math.exp(-dt / tau);
         pose.open += (target.open - pose.open) * k;
         pose.width += (target.width - pose.width) * k;
-        if (Math.abs(pose.open + pose.width - before) > 1e-4) dirty = true;
 
         const t = now - nextBlink;
         const blinking = t >= 0 && t < 180;
         if (t >= 180) nextBlink = now + 3000 + Math.random() * 3000;
 
-        // Redraw only when something moved: idle costs nothing.
-        if (dirty || blinking || t >= 180) {
+        // Always alive: slow breathing, and a small nod with the stress of her voice.
+        // Idle she only breathes, so 30 frames per second are plenty and save battery.
+        const idle = !speakingRef.current && pose.open < 0.01 && !blinking;
+        if (dirty || !idle || now - lastPaint > 33) {
           dirty = false;
+          lastPaint = now;
+          const breath = (1 + Math.sin((now / BREATH_MS) * Math.PI * 2)) / 2;
+          const zoom = 1.008 + 0.004 * breath; // a little overscan so motion never reveals an edge
+          const nod = (e ?? 0) * NOD_PX;
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.clearRect(0, 0, canvas.width, canvas.height);
           ctx.setTransform(scale, 0, 0, scale, offX, offY);
+          // Pivot at her chest, so the head moves and the frame stays put.
+          ctx.translate(SOURCE / 2, SOURCE * 0.62);
+          ctx.scale(zoom, zoom);
+          ctx.translate(-SOURCE / 2, -SOURCE * 0.62 + nod);
           ctx.drawImage(rest, 0, 0, SOURCE, SOURCE);
           drawMouth(ctx, rest, pose);
           if (blinking && eyesHalf && eyesClosed) {

@@ -130,7 +130,12 @@ export function drawMouth(ctx: CanvasRenderingContext2D, rest: CanvasImageSource
         ctx.closePath();
         ctx.clip();
         ctx.transform(m[0], m[1], m[2], m[3], m[4], m[5]);
-        ctx.drawImage(rest, 0, 0);
+        // Only the source pixels this triangle needs: far cheaper than the whole image, ~500 times a frame.
+        const sx = Math.floor(Math.min(s[0].x, s[1].x, s[2].x)) - 2;
+        const sy = Math.floor(Math.min(s[0].y, s[1].y, s[2].y)) - 2;
+        const sw = Math.ceil(Math.max(s[0].x, s[1].x, s[2].x)) + 2 - sx;
+        const sh = Math.ceil(Math.max(s[0].y, s[1].y, s[2].y)) + 2 - sy;
+        ctx.drawImage(rest, sx, sy, sw, sh, sx, sy, sw, sh);
         ctx.restore();
       }
     }
