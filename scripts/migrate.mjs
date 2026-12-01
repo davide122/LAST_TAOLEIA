@@ -77,11 +77,15 @@ if (apply) {
   console.log(`Backup verified: ${file} (${Object.keys(check.tables).length} tables, ${rows} rows)`);
 }
 
+// A dry run plays every pending migration in order inside ONE transaction (later
+// migrations depend on earlier ones), then rolls everything back.
+if (!apply) await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ");
 for (const name of pending) {
   // Migration files carry their own BEGIN/COMMIT; we wrap them in ours instead.
   const sql = fs.readFileSync(path.join(dir, name), "utf8").replace(/^\s*BEGIN;\s*$/gim, "").replace(/^\s*COMMIT;\s*$/gim, "");
+  // Snapshot isolation: counts see only this migration's changes, not live visitors writing meanwhile.
+  if (apply) await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ");
   const before = await counts();
-  await client.query("BEGIN");
   try {
     await client.query(sql);
     const after = await counts();
@@ -96,8 +100,7 @@ for (const name of pending) {
       await client.query("COMMIT");
       console.log(`✓ ${name} applied`);
     } else {
-      await client.query("ROLLBACK");
-      console.log(`✓ ${name} would apply cleanly (rolled back)`);
+      console.log(`✓ ${name} would apply cleanly`);
     }
   } catch (err) {
     await client.query("ROLLBACK");
@@ -105,5 +108,9 @@ for (const name of pending) {
     process.exitCode = 1;
     break;
   }
+}
+if (!apply && !process.exitCode) {
+  await client.query("ROLLBACK");
+  console.log("Dry run: everything rolled back, the database is unchanged.");
 }
 await client.end();
