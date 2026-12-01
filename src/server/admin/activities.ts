@@ -1,5 +1,5 @@
 import "server-only";
-import { verifyActivityUpload } from "../activities/cloudinary";
+import { verifyActivityUploads } from "../activities/cloudinary";
 import { auditedTransaction } from "./audit";
 import type { AdminSession } from "../auth/session";
 import { z } from "zod";
@@ -161,7 +161,7 @@ export const ActivityInput = z.object({
         url: z.url({ protocol: /^https?$/, error: "URL immagine non valido" }).max(2000),
         cloudinary_public_id: z.string().max(255).nullish().transform((value) => value ?? null),
         thumbnail_url: z.union([z.literal(""), z.url({ protocol: /^https?$/ }).max(2000)]).nullish().transform((value) => value || null),
-        description: z.string().trim().min(1, "Inserisci il testo alternativo").max(500),
+        description: z.string("Inserisci il testo alternativo").trim().min(1, "Inserisci il testo alternativo").max(500),
         is_main: z.boolean(),
       }),
     )
@@ -194,21 +194,23 @@ export async function getActivity(id: number): Promise<ActivityRecord | null> {
        FROM activities a WHERE a.id = $1`,
     [id],
   );
-  if (row) row.email ||= null;
+  if (row) {
+    row.email ||= null;
+    row.kind = PlaceKindSchema.safeParse(row.kind).data ?? null;
+  }
   return row;
 }
 
 export async function saveActivity(id: number | null, input: ActivityInput, actor?: AdminSession): Promise<number> {
-  const uploads = input.images.filter((image) => image.cloudinary_public_id);
+  const uploads = input.images.flatMap(({ cloudinary_public_id, url }) => cloudinary_public_id ? [{ cloudinary_public_id, url }] : []);
   if (uploads.length) {
-    const existing = id === null ? [] : await query<{ image_url: string; cloudinary_public_id: string }>(
+    if (id === null) throw new Error("invalid_upload");
+    const existing = await query<{ image_url: string; cloudinary_public_id: string }>(
       "SELECT image_url, cloudinary_public_id FROM activity_images WHERE activity_id = $1 AND cloudinary_public_id IS NOT NULL", [id],
     );
-    const verified = await Promise.all(uploads.map((image) =>
-      existing.some((row) => row.cloudinary_public_id === image.cloudinary_public_id && row.image_url === image.url)
-      || (id !== null && verifyActivityUpload(id, image.cloudinary_public_id!, image.url)),
-    ));
-    if (verified.some((valid) => !valid)) throw new Error("invalid_upload");
+    const known = new Map(existing.map((row) => [row.cloudinary_public_id, row.image_url]));
+    const added = uploads.filter((image) => known.get(image.cloudinary_public_id) !== image.url);
+    if (!await verifyActivityUploads(id, added)) throw new Error("invalid_upload");
   }
 
   // Exactly one main image when there are images.

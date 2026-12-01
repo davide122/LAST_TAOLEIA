@@ -65,23 +65,25 @@ export function getPartnerPosition(session: PartnerSession, today = dateInRome()
          FROM activities owner JOIN activities a ON a.category = owner.category
         WHERE owner.id = $1 AND NULLIF(owner.category, '') IS NOT NULL
      ), card_opens AS (
-       SELECT card->>'id' AS activity, count(*)::int AS n
+       SELECT p.id AS activity, count(*)::int AS n
          FROM conversation_messages m CROSS JOIN LATERAL jsonb_array_elements(${cardArray}) card
+         JOIN peers p ON p.id::text = card->>'id'
         WHERE m.metadata ? 'cards' AND m.timestamp >= $2::date::timestamp AT TIME ZONE 'Europe/Rome'
           AND m.timestamp < ($3::date + 1)::timestamp AT TIME ZONE 'Europe/Rome'
         GROUP BY 1
      ), shares AS (
-       SELECT option_id AS activity, count(*)::int AS n
+       SELECT p.id AS activity, count(*)::int AS n
          FROM conversation_messages m CROSS JOIN LATERAL jsonb_array_elements_text(
            CASE WHEN jsonb_typeof(m.metadata->'suggestions') = 'array' THEN m.metadata->'suggestions' ELSE '[]'::jsonb END
          ) option_id
+         JOIN peers p ON p.id::text = option_id
         WHERE m.metadata ? 'suggestions' AND m.timestamp >= $2::date::timestamp AT TIME ZONE 'Europe/Rome'
           AND m.timestamp < ($3::date + 1)::timestamp AT TIME ZONE 'Europe/Rome'
         GROUP BY 1
      ), ranked AS (
        SELECT p.id, p.category, rank() OVER (ORDER BY COALESCE(o.n, 0) DESC)::int AS rank,
               count(*) OVER ()::int AS places, (COALESCE(s.n, 0)::numeric / NULLIF(sum(s.n) OVER (), 0))::float8 AS share
-         FROM peers p LEFT JOIN card_opens o ON o.activity = p.id::text LEFT JOIN shares s ON s.activity = p.id::text
+         FROM peers p LEFT JOIN card_opens o ON o.activity = p.id LEFT JOIN shares s ON s.activity = p.id
      )
      SELECT category, rank, places, share FROM ranked WHERE id = $1`,
     [session.activityId, from, today],
@@ -96,7 +98,7 @@ export function getPartnerSponsorship(session: PartnerSession, today = dateInRom
        FROM activities a LEFT JOIN LATERAL (
          SELECT period_start, period_end, plan, currency, amount_cents
            FROM activity_payments p
-          WHERE p.activity_id = $1 AND $2::date BETWEEN p.period_start AND p.period_end
+          WHERE p.activity_id = $1 AND p.currency = 'EUR' AND $2::date BETWEEN p.period_start AND p.period_end
           ORDER BY p.period_end DESC, p.paid_at DESC, p.id DESC LIMIT 1
        ) p ON true WHERE a.id = $1`,
     [session.activityId, today, "show_partner_amounts"],

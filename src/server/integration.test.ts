@@ -19,6 +19,24 @@ describe("activity search", () => {
     expect(r.status === "found" && r.card.images[0]?.url).toBe("https://example.com/teatro.jpg");
   });
 
+  it("localizes type-specific facts and keeps booking contact details private", async () => {
+    const { ActivityInput, saveActivity } = await import("./admin/activities");
+    const { getActivityCardById } = await import("./activities/repository");
+    const input = {
+      name: "Chiesa di prova", kind: "church", menu: "Menu storico", prices: "Prezzo storico", ticket_info: "Biglietto al museo",
+      attributes: { era: { it: "Settecento", en: "Eighteenth century" }, photography: false, reservable: true, booking_email: "staff@example.test" },
+      images: [],
+    };
+    expect(ActivityInput.safeParse({ ...input, kind: "hotel", attributes: { stars: 9 } }).success).toBe(false);
+    const id = await saveActivity(null, ActivityInput.parse(input));
+    const card = await getActivityCardById(id, "en");
+    expect(card).toMatchObject({
+      kind: "church", menu: null, prices: null, ticketInfo: "Biglietto al museo",
+      facts: [{ label: "Era or century", value: "Eighteenth century" }, { label: "Photography allowed", value: "No" }, { label: "Bookable", value: "Yes" }],
+    });
+    expect(JSON.stringify(card)).not.toContain("staff@example.test");
+  });
+
   it("opens a partial Italian name while chatting in English", async () => {
     const { searchActivity } = await import("./activities/search");
     const r = await searchActivity("Teatro Antico", "en");

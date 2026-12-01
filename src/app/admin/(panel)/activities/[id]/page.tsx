@@ -55,7 +55,7 @@ export default async function EditActivityPage({ params, searchParams }: PagePro
       </nav>
       <div className="space-y-6">
         <ActivityForm uploadsEnabled={cloudinaryConfigured()} key={id} initial={activity} categories={categories} action={saveActivityAction.bind(null, id)} />
-        <div id="traduzioni" className="scroll-mt-4"><TranslationsPanel activityId={id} translations={translations} /></div>
+        <div id="traduzioni" className="scroll-mt-4"><TranslationsPanel activityId={id} kind={activity.kind} translations={translations} /></div>
         {sponsorship && <SponsorshipPanel activityId={id} today={today} data={sponsorship} />}
         {accounts && <PartnerAccounts activityId={id} accounts={accounts} />}
         <div id="statistiche" className="scroll-mt-4">

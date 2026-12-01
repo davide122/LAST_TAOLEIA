@@ -3,6 +3,7 @@ import { createSessionToken, createPartnerToken, verifyPartnerToken, verifySessi
 import { query } from "../db";
 import { BookingFilters, BookingInput } from "../bookings/input";
 import { createBooking, decideBooking, listPartnerBookings } from "../bookings/repository";
+import { setPartnerSettings } from "../settings";
 import { dateInRome } from "../sponsorship/dates";
 import { authenticatePartner, createPartnerAccount, replaceTemporaryPassword, resetPartnerPassword } from "./accounts";
 import { getPartnerPosition, getPartnerQuestions, getPartnerStats, getPartnerSponsorship } from "./dashboard";
@@ -70,7 +71,9 @@ describe("partner authorization and tenancy", () => {
     expect(await getPartnerStats(authenticated, 7)).toMatchObject({ current: 1, previous: 0 });
     expect(await getPartnerPosition(authenticated)).toEqual({ category: "Visite", rank: 2, places: 2, share: 1 / 3 });
     expect(await getPartnerQuestions(authenticated)).toEqual(["Come visitare? …"]);
-    expect(await getPartnerSponsorship(authenticated)).toHaveProperty("name", "Isola Bella");
+    expect(await getPartnerSponsorship(authenticated)).toMatchObject({ name: "Isola Bella", amount_cents: expect.any(Number) });
+    await setPartnerSettings(false, "rinnovi@example.test");
+    expect(await getPartnerSponsorship(authenticated)).toMatchObject({ name: "Isola Bella", amount_cents: null });
 
     const other = await createBooking(BookingInput.parse(bookingInput(1, "Visitatrice esterna")));
     const ownInput = BookingInput.parse(bookingInput(2, "Visitatrice di Isola Bella"));

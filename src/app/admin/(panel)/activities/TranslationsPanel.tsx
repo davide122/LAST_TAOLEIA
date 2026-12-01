@@ -2,6 +2,7 @@
 
 import { useUnsavedChanges } from "@/features/admin/unsaved";
 import { useActionState, useState } from "react";
+import { usesStandardField, type PlaceKind } from "@/lib/place-kinds";
 import { LANGUAGE_NAMES, type Lang } from "@/lib/i18n";
 import { ActionMessage, SubmitButton } from "@/features/admin/forms";
 import { initialState } from "@/features/admin/action-state";
@@ -14,9 +15,11 @@ const LABELS = { name: "Nome", description: "Descrizione", audio_guide_text: "Au
 
 export function TranslationsPanel({
   activityId,
+  kind,
   translations,
 }: {
   activityId: number;
+  kind: PlaceKind | null;
   translations: Partial<Record<Lang, Translation>>;
 }) {
   const [lang, setLang] = useState<Lang>("en");
@@ -84,15 +87,20 @@ export function TranslationsPanel({
           <p className="text-xs text-lagoon-700/60">
             {LANGUAGE_NAMES[lang]} · {current ? `aggiornata ${formatDate(current.updated_at)}` : "non ancora tradotta: la scheda usa l'italiano"}
           </p>
-          {(Object.keys(LABELS) as (keyof typeof LABELS)[]).map((f) => (
-            <Field key={f} label={LABELS[f]}>
-              {f === "name" ? (
-                <input {...field(f)} maxLength={255} />
-              ) : (
-                <textarea {...field(f)} rows={f === "description" || f === "audio_guide_text" ? 5 : 2} maxLength={20_000} />
-              )}
-            </Field>
-          ))}
+          {(Object.keys(LABELS) as TranslatedField[]).map((fieldName) => {
+            if ((fieldName === "menu" || fieldName === "prices") && !usesStandardField(kind, fieldName)) {
+              return <input key={fieldName} type="hidden" name={fieldName} value={current?.[fieldName] ?? ""} />;
+            }
+            return (
+              <Field key={fieldName} label={LABELS[fieldName]}>
+                {fieldName === "name" ? (
+                  <input {...field(fieldName)} maxLength={255} />
+                ) : (
+                  <textarea {...field(fieldName)} rows={fieldName === "description" || fieldName === "audio_guide_text" ? 5 : 2} maxLength={20_000} />
+                )}
+              </Field>
+            );
+          })}
           <SubmitButton>Salva {lang.toUpperCase()}</SubmitButton>
         </fieldset>
         <ActionMessage state={saveState} />

@@ -154,7 +154,7 @@ export function ActivityForm({
 
           <div id="immagini" className="scroll-mt-4"><Panel
             title={`Immagini (${values.images.length})`}
-            actions={
+            actions={!uploadsEnabled && (
               <Button
                 size="sm"
                 variant="ghost"
@@ -163,7 +163,7 @@ export function ActivityForm({
               >
                 Aggiungi da URL
               </Button>
-            }
+            )}
           >
             <ImageUpload activityId={initial?.id} enabled={uploadsEnabled} remaining={30 - values.images.length}
               onBusy={setUploading} onUploaded={(image) => setValues((v) => ({

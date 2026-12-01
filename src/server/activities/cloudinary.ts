@@ -39,16 +39,26 @@ const Resource = z.object({
   format: z.enum(IMAGE_FORMATS),
 });
 
-export async function verifyActivityUpload(activityId: number, publicId: string, url: string) {
+type Upload = { cloudinary_public_id: string; url: string };
+
+export async function verifyActivityUploads(activityId: number, uploads: Upload[]) {
+  if (!uploads.length) return true;
   const credentials = config();
   const prefix = `${assetFolder(activityId)}/`;
-  if (!credentials || !publicId.startsWith(prefix) || !z.uuid().safeParse(publicId.slice(prefix.length)).success) return false;
+  const validIds = uploads.every(({ cloudinary_public_id: id }) =>
+    id.startsWith(prefix) && z.uuid().safeParse(id.slice(prefix.length)).success);
+  if (!credentials || !validIds) return false;
+
+  const url = new URL(`https://api.cloudinary.com/v1_1/${credentials.cloud}/resources/image/upload`);
+  url.searchParams.set("max_results", String(uploads.length));
+  for (const id of new Set(uploads.map((image) => image.cloudinary_public_id))) url.searchParams.append("public_ids[]", id);
   const auth = Buffer.from(`${credentials.key}:${credentials.secret}`).toString("base64");
-  const response = await fetch(
-    `https://api.cloudinary.com/v1_1/${credentials.cloud}/resources/image/upload/${encodeURIComponent(publicId)}`,
-    { headers: { Authorization: `Basic ${auth}` }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(8000) },
-  );
+  const response = await fetch(url, {
+    headers: { Authorization: `Basic ${auth}` }, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(8000),
+  });
   if (!response.ok) return false;
-  const resource = Resource.safeParse(await response.json());
-  return resource.success && resource.data.public_id === publicId && resource.data.secure_url === url;
+  const results = z.object({ resources: z.array(Resource) }).safeParse(await response.json());
+  if (!results.success) return false;
+  const byId = new Map(results.data.resources.map((resource) => [resource.public_id, resource.secure_url]));
+  return uploads.every((image) => byId.get(image.cloudinary_public_id) === image.url);
 }
