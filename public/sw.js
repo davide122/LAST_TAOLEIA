@@ -3,7 +3,7 @@
  * - Pages: network first, falling back to the cached page, then to /offline.
  * - API calls are never cached: answers, voice and admin data must always be live.
  */
-const VERSION = "taoleia-v1";
+const VERSION = "taoleia-v2";
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
 const PRECACHE = ["/offline", "/sfondo.png", "/android-chrome-192x192.png"];
@@ -33,7 +33,7 @@ self.addEventListener("fetch", (event) => {
       fetch(request)
         .then((res) => {
           const copy = res.clone();
-          if (res.ok) caches.open(PAGES).then((c) => c.put(request, copy));
+          if (res.ok && !/private|no-store/i.test(res.headers.get("Cache-Control") ?? "")) caches.open(PAGES).then((c) => c.put(request, copy));
           return res;
         })
         .catch(async () => (await caches.match(request)) || (await caches.match("/offline"))),

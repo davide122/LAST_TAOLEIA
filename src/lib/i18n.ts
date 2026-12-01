@@ -379,3 +379,63 @@ export const ITINERARY: Record<Lang, { day: string; days: (count: number) => str
   es: { day: "Día", days: (n) => `${n} ${n === 1 ? "día" : "días"}`, open: "Ver el lugar" },
   de: { day: "Tag", days: (n) => `${n} ${n === 1 ? "Tag" : "Tage"}`, open: "Ort öffnen" },
 };
+
+type BookingCopy = {
+  title: string; name: string; email: string; phone: string; date: string; time: string; party: string;
+  notes: string; privacy: string; send: string; sending: string; pending: string; confirmed: string; declined: string;
+  emailUnavailable: string; invalid: string; unavailable: string; limited: string; error: string;
+};
+
+export const BOOKING: Record<Lang, BookingCopy> = {
+  it: {
+    title: "Richiedi una prenotazione", name: "Nome e cognome", email: "Email", phone: "Telefono (facoltativo)",
+    date: "Data", time: "Ora locale", party: "Persone", notes: "Note (facoltative)",
+    privacy: "Acconsento a inviare questi dati alla struttura per gestire la prenotazione.",
+    send: "Invia richiesta", sending: "Invio…",
+    pending: "Richiesta ricevuta. La prenotazione è in attesa di conferma da parte della struttura.",
+    confirmed: "La struttura ha confermato la tua prenotazione.", declined: "La struttura non può accettare la tua richiesta.",
+    emailUnavailable: "Richiesta registrata. Non è stato possibile inviare tutte le email.",
+    invalid: "Controlla i dati inseriti e il consenso.", unavailable: "Questo luogo non accetta richieste di prenotazione.",
+    limited: "Hai inviato troppe richieste. Riprova tra qualche minuto.", error: "Non è stato possibile inviare la richiesta. Riprova.",
+  },
+  en: {
+    title: "Request a booking", name: "Full name", email: "Email", phone: "Phone (optional)",
+    date: "Date", time: "Local time", party: "Guests", notes: "Notes (optional)",
+    privacy: "I consent to sharing these details with the venue to handle my booking.",
+    send: "Send request", sending: "Sending…", pending: "Request received. Your booking is awaiting confirmation from the venue.",
+    confirmed: "The venue has confirmed your booking.", declined: "The venue couldn’t accept your request.",
+    emailUnavailable: "Your request was saved. Some emails could not be sent.",
+    invalid: "Check your details and consent.", unavailable: "This venue isn't accepting booking requests.",
+    limited: "You've sent too many requests. Try again in a few minutes.", error: "Your request could not be sent. Please try again.",
+  },
+  fr: {
+    title: "Demander une réservation", name: "Nom complet", email: "E-mail", phone: "Téléphone (facultatif)",
+    date: "Date", time: "Heure locale", party: "Personnes", notes: "Notes (facultatives)",
+    privacy: "J’accepte de partager ces données avec l’établissement pour traiter ma réservation.",
+    send: "Envoyer la demande", sending: "Envoi…", pending: "Demande reçue. Votre réservation attend la confirmation de l’établissement.",
+    confirmed: "L’établissement a confirmé votre réservation.", declined: "L’établissement n’a pas pu accepter votre demande.",
+    emailUnavailable: "Votre demande a été enregistrée. Certains e-mails n’ont pas pu être envoyés.",
+    invalid: "Vérifiez les données saisies et votre consentement.", unavailable: "Cet établissement n’accepte pas les demandes de réservation.",
+    limited: "Trop de demandes. Réessayez dans quelques minutes.", error: "La demande n’a pas pu être envoyée. Réessayez.",
+  },
+  es: {
+    title: "Solicitar una reserva", name: "Nombre completo", email: "Correo electrónico", phone: "Teléfono (opcional)",
+    date: "Fecha", time: "Hora local", party: "Personas", notes: "Notas (opcionales)",
+    privacy: "Acepto compartir estos datos con el establecimiento para gestionar mi reserva.",
+    send: "Enviar solicitud", sending: "Enviando…", pending: "Solicitud recibida. Tu reserva está pendiente de confirmación por el establecimiento.",
+    confirmed: "El establecimiento ha confirmado tu reserva.", declined: "El establecimiento no ha podido aceptar tu solicitud.",
+    emailUnavailable: "Tu solicitud se ha guardado. No se pudieron enviar todos los correos.",
+    invalid: "Revisa los datos y el consentimiento.", unavailable: "Este establecimiento no acepta solicitudes de reserva.",
+    limited: "Demasiadas solicitudes. Vuelve a intentarlo en unos minutos.", error: "No se pudo enviar la solicitud. Inténtalo de nuevo.",
+  },
+  de: {
+    title: "Reservierung anfragen", name: "Vollständiger Name", email: "E-Mail", phone: "Telefon (optional)",
+    date: "Datum", time: "Ortszeit", party: "Personen", notes: "Anmerkungen (optional)",
+    privacy: "Ich willige ein, dass diese Daten zur Bearbeitung an den Betrieb übermittelt werden.",
+    send: "Anfrage senden", sending: "Wird gesendet…", pending: "Anfrage eingegangen. Der Betrieb muss die Reservierung noch bestätigen.",
+    confirmed: "Der Betrieb hat deine Reservierung bestätigt.", declined: "Der Betrieb konnte deine Anfrage nicht annehmen.",
+    emailUnavailable: "Deine Anfrage wurde gespeichert. Einige E-Mails konnten nicht gesendet werden.",
+    invalid: "Bitte prüfe deine Angaben und die Einwilligung.", unavailable: "Dieser Betrieb nimmt keine Reservierungsanfragen an.",
+    limited: "Zu viele Anfragen. Versuche es in ein paar Minuten erneut.", error: "Die Anfrage konnte nicht gesendet werden. Bitte versuche es erneut.",
+  },
+};

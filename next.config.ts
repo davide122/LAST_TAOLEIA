@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { PHASE_PRODUCTION_BUILD } from "next/constants";
 
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
@@ -10,7 +11,7 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   turbopack: {
     rules: {
-      "*.css": {
+      "globals.css": {
         loaders: ["@tailwindcss/turbopack"],
         as: "*.css",
       },
@@ -28,6 +29,9 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },
+      ...["/partner/:path*", "/api/partner/:path*"].map((source) => ({
+        source, headers: [{ key: "Cache-Control", value: "private, no-store" }],
+      })),
       // The service worker must always be revalidated so updates reach visitors.
       { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }] },
     ];
@@ -41,4 +45,10 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default function config(phase: string): NextConfig {
+  if (phase === PHASE_PRODUCTION_BUILD && process.env.CODEX_SANDBOX === "seatbelt") {
+    // The local sandbox blocks the loopback socket used by Tailwind's loader process.
+    return { ...nextConfig, experimental: { turbopackPluginRuntimeStrategy: "forceWorkerThreads" } };
+  }
+  return nextConfig;
+}

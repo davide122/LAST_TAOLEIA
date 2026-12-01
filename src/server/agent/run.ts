@@ -5,6 +5,7 @@ import type { ActivityCard, VisitorItinerary } from "@/lib/types";
 import { openAiConfig } from "../env";
 import { searchActivity, suggestPlaces } from "../activities/search";
 import { getPublishedItinerary, suggestItineraries } from "../itineraries/public";
+import { getReservableActivity } from "../bookings/repository";
 import { buildInstructions } from "./prompt";
 
 const TOOLS = [
@@ -52,6 +53,13 @@ const TOOLS = [
     parameters: { type: "object", properties: { itinerary_id: { type: "integer" } }, required: ["itinerary_id"], additionalProperties: false },
     strict: true,
   },
+  {
+    type: "function",
+    name: "request_booking",
+    description: "Checks whether a specific known activity accepts booking requests and offers its secure form. Do not collect visitor details in chat.",
+    parameters: { type: "object", properties: { activity_id: { type: "integer" } }, required: ["activity_id"], additionalProperties: false },
+    strict: true,
+  },
 ];
 
 const MAX_TOOL_ROUNDS = 3;
@@ -62,6 +70,8 @@ export type AgentCallbacks = {
   onResponseId: (id: string) => void;
   onText: (delta: string) => void;
   onCard: (card: ActivityCard) => void;
+  onBooking?: (activity: { id: number; name: string }) => void;
+  onSuggestions?: (options: { id: number; name: string }[]) => void;
   onItinerary?: (itinerary: VisitorItinerary) => void;
 };
 
@@ -145,6 +155,13 @@ async function executeTool(call: FunctionCall, lang: Lang, callbacks: AgentCallb
     return { status: "error", message: "bad_arguments" };
   }
   try {
+    if (call.name === "request_booking") {
+      const parsed = z.object({ activity_id: z.number().int().positive().max(2147483647) }).safeParse(args);
+      if (!parsed.success) return { status: "error", message: "bad_arguments" };
+      const activity = await getReservableActivity(parsed.data.activity_id, lang);
+      if (activity) callbacks.onBooking?.(activity);
+      return { reservable: Boolean(activity) };
+    }
     if (call.name === "suggest_itinerary") {
       const parsed = z.object({ topic: z.string().trim().min(1).max(120) }).safeParse(args);
       if (!parsed.success) return { status: "error", message: "bad_arguments" };
@@ -161,7 +178,9 @@ async function executeTool(call: FunctionCall, lang: Lang, callbacks: AgentCallb
     if (call.name === "suggest_places") {
       const parsed = SuggestArgs.safeParse(args);
       if (!parsed.success) return { status: "error", message: "bad_arguments" };
-      return { options: await suggestPlaces(parsed.data.topic, parsed.data.max, lang) };
+      const options = await suggestPlaces(parsed.data.topic, parsed.data.max, lang);
+      callbacks.onSuggestions?.(options);
+      return { options };
     }
 
     const parsed = CardArgs.safeParse(args);
@@ -172,6 +191,7 @@ async function executeTool(call: FunctionCall, lang: Lang, callbacks: AgentCallb
       // The model only needs to know what opened, not the whole card.
       return { status: "found", id: result.card.id, name: result.card.name, category: result.card.category };
     }
+    if ("options" in result) callbacks.onSuggestions?.(result.options);
     return result;
   } catch (err) {
     console.error(`[agent] ${call.name} failed`, err);

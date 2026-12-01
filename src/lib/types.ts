@@ -54,6 +54,7 @@ export type ChatEvent =
   | { type: "language"; lang: Lang }
   | { type: "delta"; text: string }
   | { type: "card"; card: ActivityCard }
+  | { type: "booking"; activityId: number; activityName: string }
   | { type: "itinerary"; itinerary: VisitorItinerary }
   | { type: "error"; code: "rate_limited" | "upstream" | "bad_request" }
   | { type: "done" };

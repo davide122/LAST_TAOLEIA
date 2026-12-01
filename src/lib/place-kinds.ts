@@ -63,7 +63,7 @@ const food = ["opening_hours", "prices", "menu", "specialties", "offers"] as con
 
 export const PLACE_KINDS = {
   monument: { label: label("Monumento", "Monument", "Monument", "Monumento", "Denkmal"), icon: "monument", group: "sights",
-    standard: visit, fields: { era, duration, accessibility, photography, history }, category: /monument|archeolog|siti? storic|teatr|palazz/ },
+    standard: visit, fields: { era, duration, accessibility, photography, history }, category: /monument|archeolog|sit[oi] storic|teatr|palazz/ },
   church: { label: label("Chiesa", "Church", "Église", "Iglesia", "Kirche"), icon: "church", group: "sights",
     standard: visit, fields: { era, accessibility, photography, history }, category: /chies|cattedral|culto|duomo/ },
   museum: { label: label("Museo", "Museum", "Musée", "Museo", "Museum"), icon: "museum", group: "sights",

@@ -49,7 +49,7 @@ CREATE INDEX IF NOT EXISTS idx_bookings_activity_status_date ON bookings(activit
 CREATE INDEX IF NOT EXISTS idx_bookings_date ON bookings(booking_date DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_bookings_status_date ON bookings(status, booking_date DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_messages_suggestions_time ON conversation_messages(timestamp) WHERE metadata ? 'suggestions';
-CREATE INDEX IF NOT EXISTS idx_messages_recent_card_turn ON conversation_messages(timestamp DESC, id DESC)
+CREATE INDEX IF NOT EXISTS idx_messages_recent_card_turn ON conversation_messages(timestamp DESC NULLS LAST, id DESC)
   WHERE metadata ? 'cards';
 
 INSERT INTO app_settings (key, value) VALUES ('show_partner_amounts', 'true'), ('partner_renewal_email', 'null')
