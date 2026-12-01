@@ -1,6 +1,6 @@
 import "server-only";
 import type { PartnerSession } from "../auth/session";
-import { cardArray, presetPeriod } from "../admin/reports";
+import { cardArray, presetPeriod, type ReportPeriod } from "../admin/reports";
 import { query, queryOne } from "../db";
 import { dateInRome } from "../sponsorship/dates";
 import { anonymizeQuestion } from "./questions";
@@ -56,7 +56,10 @@ export async function getPartnerQuestions(session: PartnerSession) {
 }
 
 export function getPartnerPosition(session: PartnerSession, today = dateInRome()) {
-  const { from } = presetPeriod(30, today);
+  return getCategoryPosition(session.activityId, presetPeriod(30, today));
+}
+
+export function getCategoryPosition(activityId: number, { from, to }: ReportPeriod) {
   return queryOne<{
     category: string; rank: number; places: number; share: number | null;
   }>(
@@ -86,7 +89,7 @@ export function getPartnerPosition(session: PartnerSession, today = dateInRome()
          FROM peers p LEFT JOIN card_opens o ON o.activity = p.id LEFT JOIN shares s ON s.activity = p.id
      )
      SELECT category, rank, places, share FROM ranked WHERE id = $1`,
-    [session.activityId, from, today],
+    [activityId, from, to],
   );
 }
 

@@ -1,22 +1,11 @@
 import "server-only";
-import nodemailer from "nodemailer";
+import { smtpTransport } from "../mail";
 import { BOOKING, SPEECH_LOCALES } from "@/lib/i18n";
 import { siteUrl } from "@/lib/site";
 import type { Booking } from "./repository";
 
-function transport() {
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
-  if (!user || !pass) return null;
-  const port = Number(process.env.SMTP_PORT) || 587;
-  return { from: { name: "Taoleia", address: user }, client: nodemailer.createTransport({
-    host: process.env.SMTP_HOST || "smtp.gmail.com", port, secure: port === 465,
-    auth: { user, pass }, connectionTimeout: 5000, greetingTimeout: 5000, socketTimeout: 8000,
-  }) };
-}
-
 async function send(to: string, subject: string, text: string) {
-  const smtp = transport();
+  const smtp = smtpTransport();
   if (!smtp) return false;
   try {
     const info = await smtp.client.sendMail({ from: smtp.from, to, subject, text });
