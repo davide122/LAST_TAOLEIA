@@ -57,7 +57,10 @@ run("activity search", () => {
     const beaches = await searchActivity("beaches", "en");
     expect(beaches.status).toBe("too_general");
     // Both beaches: the one filed under "Spiagge" and the one whose free-form list says "Spiaggia".
-    expect(beaches.status === "too_general" && beaches.options.map((o) => o.name).sort()).toEqual(["Isola Bella", "Spiaggia di Mazzarò"]);
+    // Compare ids, not names: another test file machine-translates names in other languages.
+    const { query } = await import("./db");
+    const ids = (await query<{ id: number }>(`SELECT id FROM activities WHERE name IN ('Isola Bella', 'Spiaggia di Mazzarò') ORDER BY id`)).map((r) => r.id);
+    expect(beaches.status === "too_general" && beaches.options.map((o) => o.id).sort((a, b) => a - b)).toEqual(ids);
   });
 
   it("does not invent matches", async () => {
