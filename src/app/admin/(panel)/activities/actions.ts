@@ -14,6 +14,7 @@ import {
   TRANSLATED_FIELDS,
 } from "@/server/admin/activities";
 import { invalid, type ActionState } from "@/features/admin/action-state";
+import { addActivityPayment, deleteActivityPayment, PaymentInput, PaymentReferenceId } from "@/server/admin/sponsorship";
 
 export async function saveActivityAction(id: number | null, _prev: ActionState, form: FormData): Promise<ActionState> {
   await requireAdminAction();
@@ -62,7 +63,38 @@ export async function deleteActivityAction(id: number): Promise<void> {
   await requireAdminAction();
   await deleteActivity(id);
   revalidatePath("/admin/activities");
+  revalidatePath("/admin");
   redirect("/admin/activities?deleted=1");
+}
+
+export async function addPaymentAction(activityId: number, _prev: ActionState, form: FormData): Promise<ActionState> {
+  const admin = await requireAdminAction();
+  if (!PaymentReferenceId.safeParse(activityId).success) return { ok: false, message: "Attività non valida." };
+  const parsed = PaymentInput.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return invalid(parsed.error);
+  try {
+    await addActivityPayment(activityId, admin.userId, parsed.data);
+  } catch (err) {
+    console.error("[admin] addActivityPayment", err);
+    return { ok: false, message: "Registrazione non riuscita. Riprova." };
+  }
+  revalidateSponsorship(activityId);
+  return { ok: true, message: "Pagamento registrato." };
+}
+
+export async function deletePaymentAction(activityId: number, paymentId: number): Promise<void> {
+  await requireAdminAction();
+  if (!PaymentReferenceId.safeParse(activityId).success || !PaymentReferenceId.safeParse(paymentId).success) {
+    throw new Error("Pagamento non valido.");
+  }
+  await deleteActivityPayment(activityId, paymentId);
+  revalidateSponsorship(activityId);
+}
+
+function revalidateSponsorship(activityId: number): void {
+  revalidatePath(`/admin/activities/${activityId}`);
+  revalidatePath("/admin/activities");
+  revalidatePath("/admin");
 }
 
 export async function saveTranslationAction(activityId: number, _prev: ActionState, form: FormData): Promise<ActionState> {

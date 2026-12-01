@@ -101,3 +101,12 @@ export function formatDate(value: string | null | undefined): string {
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? "—" : dateFormat.format(d);
 }
+
+const calendarDateFormat = new Intl.DateTimeFormat("it-IT", { dateStyle: "medium", timeZone: "UTC" });
+export function formatCalendarDate(value: string): string {
+  return calendarDateFormat.format(new Date(value));
+}
+
+export function formatMoney(cents: number, currency = "EUR"): string {
+  return new Intl.NumberFormat("it-IT", { style: "currency", currency }).format(cents / 100);
+}

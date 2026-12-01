@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanQuery, detectTopic, latLngFromMapsUrl, looksLikeEntity, scoreActivity, stripCommonPrefix, tokenize } from "./text";
+import { cleanQuery, compareActivityRank, detectTopic, latLngFromMapsUrl, looksLikeEntity, scoreActivity, sponsorshipBonus, stripCommonPrefix, tokenize } from "./text";
 
 describe("query cleaning", () => {
   it("strips LIKE wildcards so users cannot widen the search", () => {
@@ -31,6 +31,24 @@ describe("scoring", () => {
   it("ranks the exact name highest", () => {
     const q = "Teatro Antico di Taormina";
     expect(scoreActivity(a, q, tokenize(q))).toBeGreaterThan(scoreActivity(b, q, tokenize(q)) + 100);
+  });
+
+  it("keeps an exact name ahead of a partial name with full sponsorship", () => {
+    const q = "Teatro Antico";
+    const exact = { ...a, name: q };
+    const ranks = [a, exact].map((venue, i) => {
+      const relevance = scoreActivity(venue, q, tokenize(q));
+      return { venue, relevance, bonus: sponsorshipBonus(relevance, 70, i === 0 ? 1 : 0) };
+    });
+    expect(ranks.sort(compareActivityRank)[0]?.venue).toBe(exact);
+  });
+
+  it("uses at most ten percent of the threshold to break a tie among eligible places", () => {
+    const sponsored = { relevance: 70, bonus: sponsorshipBonus(70, 70, 1) };
+    expect(sponsorshipBonus(69, 70, 1)).toBe(0);
+    expect(sponsored.bonus).toBe(7);
+    expect(compareActivityRank(sponsored, { relevance: 70, bonus: 0 })).toBeLessThan(0);
+    expect(compareActivityRank(sponsored, { relevance: 71, bonus: 0 })).toBeGreaterThan(0);
   });
 });
 

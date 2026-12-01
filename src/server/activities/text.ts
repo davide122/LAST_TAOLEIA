@@ -93,6 +93,17 @@ export function scoreActivity(a: Scorable, query: string, tokens: string[], cate
   return score;
 }
 
+export function sponsorshipBonus(relevance: number, threshold: number, weight: number): number {
+  return relevance >= threshold ? (threshold / 10) * weight : 0;
+}
+
+type ActivityRank = { relevance: number; bonus: number };
+
+/** Relevance determines eligibility and comes first even when the scores differ by one point. */
+export function compareActivityRank(a: ActivityRank, b: ActivityRank): number {
+  return b.relevance - a.relevance || b.bonus - a.bonus;
+}
+
 /** Extracts "lat,lng" from the many Google Maps URL formats stored in the database. */
 export function latLngFromMapsUrl(url: string | null | undefined): [number, number] | null {
   const s = String(url ?? "");

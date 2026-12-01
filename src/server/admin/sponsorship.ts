@@ -1,0 +1,113 @@
+import "server-only";
+import { z } from "zod";
+import { query, queryOne } from "../db";
+import { sponsorshipWeight, type DatedPayment } from "../sponsorship/score";
+
+const POSTGRES_INT_MAX = 2_147_483_647;
+export const EXPIRY_WINDOW_DAYS = 30;
+export const PaymentReferenceId = z.number().int().positive().max(POSTGRES_INT_MAX);
+export const SponsorshipFilter = z.enum(["active", "expiring", "expired"]);
+export type SponsorshipFilter = z.infer<typeof SponsorshipFilter>;
+
+const paymentDate = z.iso.date("Inserisci una data valida.").refine((date) => date >= "0001-01-01", "Inserisci una data valida.");
+const amountMessage = "Inserisci un importo positivo con al massimo due decimali.";
+
+export const PaymentInput = z.object({
+  amount: z.string(amountMessage).trim().regex(/^(?:\d{1,8}(?:[.,]\d{1,2})?|[.,]\d{1,2})$/, amountMessage)
+    .transform((amount) => {
+      const [euros, decimals = ""] = amount.split(/[.,]/);
+      return Number(euros) * 100 + Number(decimals.padEnd(2, "0"));
+    })
+    .refine((cents) => cents > 0 && cents <= POSTGRES_INT_MAX, amountMessage),
+  paid_at: paymentDate,
+  period_start: paymentDate,
+  period_end: paymentDate,
+  plan: z.string().trim().max(50, "Il piano può contenere al massimo 50 caratteri.").optional().transform((value) => value || null),
+  notes: z.string().trim().max(2000, "Le note possono contenere al massimo 2000 caratteri.").optional().transform((value) => value || null),
+}).refine(({ period_start, period_end }) => period_end >= period_start, {
+  path: ["period_end"],
+  message: "La fine del periodo deve coincidere con l’inizio o essere successiva.",
+});
+type PaymentInput = z.infer<typeof PaymentInput>;
+
+export type SponsorshipDates = { active_until: string | null; expired_on: string | null };
+
+type ActivityPayment = DatedPayment & {
+  id: number;
+  currency: string;
+  paid_at: string;
+  plan: string | null;
+  notes: string | null;
+  recorded_by: string | null;
+};
+
+/** One row per activity, with $1 bound to the current date in Taormina. */
+export const SPONSORSHIP_DATES_SQL = `
+  SELECT activity_id,
+         MAX(period_end) FILTER (WHERE $1::date BETWEEN period_start AND period_end) AS active_until,
+         MAX(period_end) FILTER (WHERE period_end < $1::date) AS expired_on
+    FROM activity_payments
+   GROUP BY activity_id
+`;
+
+export async function getActivitySponsorship(activityId: number, today: string) {
+  const payments = await query<ActivityPayment>(
+    `SELECT p.id, p.amount_cents, p.currency, p.paid_at::text, p.period_start::text, p.period_end::text,
+            p.plan, p.notes, COALESCE(NULLIF(u.name, ''), u.email) AS recorded_by
+       FROM activity_payments p
+       LEFT JOIN users u ON u.id = p.created_by
+      WHERE p.activity_id = $1
+      ORDER BY p.paid_at DESC, p.id DESC`,
+    [activityId],
+  );
+  const dates: SponsorshipDates = { active_until: null, expired_on: null };
+  for (const payment of payments) {
+    if (payment.period_end < today && (!dates.expired_on || payment.period_end > dates.expired_on)) {
+      dates.expired_on = payment.period_end;
+    }
+    if (payment.period_start <= today && today <= payment.period_end && (!dates.active_until || payment.period_end > dates.active_until)) {
+      dates.active_until = payment.period_end;
+    }
+  }
+  return { payments, dates, weight: sponsorshipWeight(payments.filter((payment) => payment.currency === "EUR"), today) };
+}
+
+export async function addActivityPayment(activityId: number, createdBy: number, input: PaymentInput): Promise<void> {
+  await query(
+    `INSERT INTO activity_payments (activity_id, amount_cents, paid_at, period_start, period_end, plan, notes, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [activityId, input.amount, input.paid_at, input.period_start, input.period_end, input.plan, input.notes, createdBy],
+  );
+}
+
+export async function deleteActivityPayment(activityId: number, paymentId: number): Promise<void> {
+  await query(`DELETE FROM activity_payments WHERE activity_id = $1 AND id = $2`, [activityId, paymentId]);
+}
+
+export async function getSponsorshipOverview(today: string) {
+  const [totals, expiring] = await Promise.all([
+    queryOne<{ month_cents: string; year_cents: string; active_count: number }>(
+      `SELECT COALESCE(SUM(amount_cents) FILTER (WHERE paid_at >= date_trunc('month', $1::date)::date), 0)::text AS month_cents,
+              COALESCE(SUM(amount_cents), 0)::text AS year_cents,
+              (SELECT COUNT(DISTINCT activity_id)::int FROM activity_payments
+                WHERE $1::date BETWEEN period_start AND period_end) AS active_count
+         FROM activity_payments
+        WHERE currency = 'EUR' AND paid_at BETWEEN date_trunc('year', $1::date)::date AND $1::date`,
+      [today],
+    ),
+    query<{ id: number; name: string; active_until: string }>(
+      `WITH sponsorship AS (${SPONSORSHIP_DATES_SQL})
+       SELECT a.id, a.name, s.active_until::text
+         FROM sponsorship s JOIN activities a ON a.id = s.activity_id
+        WHERE s.active_until <= $1::date + $2::int
+        ORDER BY s.active_until, a.name, a.id`,
+      [today, EXPIRY_WINDOW_DAYS],
+    ),
+  ]);
+  return {
+    monthCents: Number(totals?.month_cents ?? 0),
+    yearCents: Number(totals?.year_cents ?? 0),
+    activeCount: totals?.active_count ?? 0,
+    expiring,
+  };
+}

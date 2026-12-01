@@ -1,8 +1,9 @@
 import "server-only";
+import { z } from "zod";
 import type { Lang } from "@/lib/i18n";
 import type { ActivityCard } from "@/lib/types";
 import { openAiConfig } from "../env";
-import { searchActivity, type SearchResult } from "../activities/search";
+import { searchActivity, suggestPlaces } from "../activities/search";
 import { buildInstructions } from "./prompt";
 
 const TOOLS = [
@@ -14,9 +15,24 @@ const TOOLS = [
     parameters: {
       type: "object",
       properties: {
-        query: { type: "string", description: "Name or short keyword, one to six words." },
+        query: { type: "string", description: "The specific place name, preferably as written in the guide." },
       },
       required: ["query"],
+      additionalProperties: false,
+    },
+    strict: true,
+  },
+  {
+    type: "function",
+    name: "suggest_places",
+    description: "Finds places in the That's Taormina guide for a broad request. Returns suggestions without opening cards.",
+    parameters: {
+      type: "object",
+      properties: {
+        topic: { type: "string", description: "A brief category or keyword, such as ristoranti or beaches." },
+        max: { type: "integer", enum: [1, 2, 3], description: "The maximum number of places to return." },
+      },
+      required: ["topic", "max"],
       additionalProperties: false,
     },
     strict: true,
@@ -24,6 +40,8 @@ const TOOLS = [
 ];
 
 const MAX_TOOL_ROUNDS = 3;
+const CardArgs = z.object({ query: z.string() });
+const SuggestArgs = z.object({ topic: z.string(), max: z.number().int().min(1).max(3) });
 
 export type AgentCallbacks = {
   onResponseId: (id: string) => void;
@@ -103,15 +121,23 @@ export async function runAgentTurn(opts: {
 }
 
 async function executeTool(call: FunctionCall, lang: Lang, callbacks: AgentCallbacks) {
-  if (call.name !== "open_activity_card") return { status: "error", message: "unknown_tool" };
-  let args: { query?: unknown };
+  if (call.name !== "open_activity_card" && call.name !== "suggest_places") return { status: "error", message: "unknown_tool" };
+  let args: unknown;
   try {
     args = JSON.parse(call.arguments || "{}");
   } catch {
     return { status: "error", message: "bad_arguments" };
   }
   try {
-    const result: SearchResult = await searchActivity(String(args.query ?? ""), lang);
+    if (call.name === "suggest_places") {
+      const parsed = SuggestArgs.safeParse(args);
+      if (!parsed.success) return { status: "error", message: "bad_arguments" };
+      return { options: await suggestPlaces(parsed.data.topic, parsed.data.max, lang) };
+    }
+
+    const parsed = CardArgs.safeParse(args);
+    if (!parsed.success) return { status: "error", message: "bad_arguments" };
+    const result = await searchActivity(parsed.data.query, lang);
     if (result.status === "found") {
       callbacks.onCard(result.card);
       // The model only needs to know what opened, not the whole card.
@@ -119,7 +145,7 @@ async function executeTool(call: FunctionCall, lang: Lang, callbacks: AgentCallb
     }
     return result;
   } catch (err) {
-    console.error("[agent] open_activity_card failed", err);
+    console.error(`[agent] ${call.name} failed`, err);
     return { status: "error", message: "tool_failed" };
   }
 }
