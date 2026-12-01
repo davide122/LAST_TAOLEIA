@@ -33,6 +33,8 @@ const nextConfig: NextConfig = {
       })),
       // The service worker must always be revalidated so updates reach visitors.
       { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }] },
+      // The old app's worker URL now serves a kill switch: it must never be cached either.
+      { source: "/service-worker.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }] },
     ];
   },
   async redirects() {
