@@ -58,6 +58,11 @@ type Dict = {
   mapLoading: string;
   askAbout: string;
   offline: string;
+  discover: string;
+  readMore: string;
+  readLess: string;
+  photo: string;
+  directions: string;
 };
 
 export const STRINGS: Record<Lang, Dict> = {
@@ -92,6 +97,11 @@ export const STRINGS: Record<Lang, Dict> = {
     mapLoading: "Carico la mappa…",
     askAbout: "Chiedi a Taoleia",
     offline: "Sei offline: Taoleia risponderà quando torna la connessione.",
+    discover: "Scopri",
+    readMore: "Leggi tutto",
+    readLess: "Mostra meno",
+    photo: "Foto",
+    directions: "Indicazioni",
   },
   en: {
     welcome:
@@ -124,6 +134,11 @@ export const STRINGS: Record<Lang, Dict> = {
     mapLoading: "Loading the map…",
     askAbout: "Ask Taoleia",
     offline: "You're offline: Taoleia will answer once you're back online.",
+    discover: "Discover",
+    readMore: "Read more",
+    readLess: "Show less",
+    photo: "Photo",
+    directions: "Directions",
   },
   fr: {
     welcome:
@@ -156,6 +171,11 @@ export const STRINGS: Record<Lang, Dict> = {
     mapLoading: "Chargement de la carte…",
     askAbout: "Demander à Taoleia",
     offline: "Tu es hors ligne : Taoleia répondra dès le retour de la connexion.",
+    discover: "Découvrir",
+    readMore: "Lire la suite",
+    readLess: "Réduire",
+    photo: "Photo",
+    directions: "Itinéraire",
   },
   es: {
     welcome:
@@ -188,6 +208,11 @@ export const STRINGS: Record<Lang, Dict> = {
     mapLoading: "Cargando el mapa…",
     askAbout: "Preguntar a Taoleia",
     offline: "Estás sin conexión: Taoleia responderá cuando vuelva la conexión.",
+    discover: "Descubrir",
+    readMore: "Leer más",
+    readLess: "Mostrar menos",
+    photo: "Foto",
+    directions: "Cómo llegar",
   },
   de: {
     welcome:
@@ -220,6 +245,11 @@ export const STRINGS: Record<Lang, Dict> = {
     mapLoading: "Karte wird geladen…",
     askAbout: "Taoleia fragen",
     offline: "Du bist offline: Taoleia antwortet, sobald die Verbindung zurück ist.",
+    discover: "Entdecken",
+    readMore: "Weiterlesen",
+    readLess: "Weniger",
+    photo: "Foto",
+    directions: "Route",
   },
 };
 
