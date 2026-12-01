@@ -16,6 +16,15 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  webpack(config) {
+    // Compile the same Tailwind entry when building with the Webpack fallback.
+    config.module.rules.unshift({
+      test: /[\/]src[\/]app[\/]globals\.css$/,
+      enforce: "pre",
+      use: ["@tailwindcss/turbopack"],
+    });
+    return config;
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

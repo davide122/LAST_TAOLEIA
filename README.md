@@ -82,6 +82,7 @@ Run the migrations in order. They only add what is missing (`IF NOT EXISTS`) and
 ```bash
 psql "$DATABASE_URL" -f db/migrations/001_baseline.sql
 psql "$DATABASE_URL" -f db/migrations/002_sponsorship.sql
+psql "$DATABASE_URL" -f db/migrations/003_backoffice.sql
 ```
 
 ## Environment
@@ -93,20 +94,31 @@ See `.env.example`. `AUTH_SECRET` replaces the old `JWT_SECRET`; the old name is
 `/admin` (old `/backoffice` links redirect here):
 
 - **Overview**: conversations, languages, popular cards and topics, unanswered questions, sponsorship revenue and upcoming expirations.
-- **Activities**: search and filters, flags for missing photos, map positions or translations, an editor with image ordering and per-language translations, and sponsorship payment history.
+- **Activities**: paginated search, filters and health flags. Select up to 50 rows to recategorise them, generate translations sequentially or resolve missing map positions. The editor has a visitor preview and 12 weeks of card statistics. Administrators can edit payments and print a date-range report for a partner.
 - **Categories and keywords**: teach the assistant which words mean which topic, with AI translation of the missing ones.
 - **Itineraries**: day-by-day editor with timed stops.
 - **Conversations**: searchable log, with the cards each one opened.
 - **Newsletter**: subscribers, CSV export of confirmed ones (safe against spreadsheet formula injection), removal on request.
-- **Administrators**: add, revoke (takes effect immediately), change your password.
+- **Partners**: receipts, active coverage, 30 days of card opens, cost per open and CSV export.
+- **Audit log**: filter recorded backoffice changes by operator, action or entity.
+- **Administrators**: grant, change or revoke staff roles. Existing accounts keep the administrator role. Editors can manage content. Deletion, payments, partners, audit, user management and settings require the administrator role.
+- **Settings**: control the public Partner label. It is enabled by default. The disclosure is described at `/come-funziona`.
+
+Press **⌘K** or **Ctrl+K** from any backoffice page to search for an activity or jump to a section.
 
 The assistant caches search results for five minutes, so edits to an activity reach the chat within five minutes.
 
+## Map tiles
+
+Set `NEXT_PUBLIC_MAP_TILES_URL` to an HTTPS raster tile URL with `{z}`, `{x}` and `{y}` placeholders. Set `NEXT_PUBLIC_MAP_ATTRIBUTION` to the provider’s required attribution, including OpenStreetMap contributors where applicable. These public values are embedded at build time.
+
+The development default uses public OpenStreetMap tiles. For production, configure an OSM-compatible provider such as MapTiler or Stadia Maps and choose a plan that permits your expected traffic and commercial use. These providers offer free-tier options subject to their terms. [OpenStreetMap Tile Usage Policy](https://operations.osmfoundation.org/policies/tiles/), [MapTiler pricing](https://www.maptiler.com/cloud/pricing/), [Stadia Maps pricing](https://stadiamaps.com/pricing/).
+
+The public map and category endpoints cache their responses at the CDN for five minutes. Activity images can have a separate thumbnail URL for lists and map results. Older images fall back to their main URL.
+
 ## Testing
 
-`npm test` starts an in-memory Postgres (PGlite) shaped like production. It loads the legacy fixture, applies each migration **twice**, then loads the sponsorship fixture. The tests cover search, admin data, analytics SQL, the newsletter and chat turns against a fake OpenAI server.
-
-To run them against another database instead, set `TEST_DATABASE_URL`. **Never point it at production**: the tests write data.
+`npm test` runs in-process Postgres (PGlite) with the legacy fixture, applies each migration **twice**, then loads the sponsorship fixture. Chat tests consume an in-process OpenAI SSE fixture. The suite uses neither database credentials nor listening sockets.
 
 ## Deploying
 

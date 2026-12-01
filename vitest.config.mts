@@ -10,8 +10,8 @@ export default defineConfig({
   },
   test: {
     include: ["src/**/*.test.ts"],
-    globalSetup: ["test/global-setup.ts"],
-    // Integration tests share one database: run files one after another.
+    setupFiles: ["test/setup.ts"],
+    // Keep the in-memory Postgres instances from competing for resources.
     fileParallelism: false,
   },
 });
