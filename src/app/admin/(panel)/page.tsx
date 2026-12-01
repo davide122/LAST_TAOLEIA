@@ -3,26 +3,31 @@ import { LANGUAGE_NAMES, isLang } from "@/lib/i18n";
 import {
   conversationsPerDay,
   getOverview,
+  getTodayOverview,
   languagesSplit,
   topCards,
   topTerms,
   unansweredHints,
 } from "@/server/admin/insights";
-import { EmptyState, formatCalendarDate, formatDate, formatMoney, PageHeader, Panel } from "@/features/admin/ui";
+import { ButtonLink, EmptyState, formatCalendarDate, formatDate, formatMoney, PageHeader, Panel } from "@/features/admin/ui";
 import { getSponsorshipOverview } from "@/server/admin/sponsorship";
 import { requireAdminPage } from "@/server/auth/guard";
+import { countPendingReview } from "@/server/admin/review";
 import { dateInRome } from "@/server/sponsorship/dates";
 
 export default async function Overview() {
   const { role } = await requireAdminPage();
-  const [overview, perDay, langs, cards, terms, gaps, sponsorship] = await Promise.all([
+  const today = dateInRome();
+  const [overview, perDay, langs, cards, terms, gaps, sponsorship, daily, reviewCount] = await Promise.all([
     getOverview(),
     conversationsPerDay(30),
     languagesSplit(),
     topCards(8),
     topTerms(24),
     unansweredHints(8),
-    role === "admin" ? getSponsorshipOverview(dateInRome()) : null,
+    role === "admin" ? getSponsorshipOverview(today) : null,
+    getTodayOverview(today, role === "admin"),
+    role === "admin" ? countPendingReview() : null,
   ]);
 
   const max = Math.max(1, ...perDay.map((d) => d.count));
@@ -30,9 +35,25 @@ export default async function Overview() {
 
   return (
     <>
-      <PageHeader title="Panoramica" subtitle="Ultimi 30 giorni" />
+      <PageHeader title="Panoramica" actions={<>
+        <ButtonLink href="/admin/activities/new" variant="accent">Nuova attività</ButtonLink>
+        <ButtonLink href="/admin/activities?completeness=incomplete" variant="ghost">Schede da completare</ButtonLink>
+        <ButtonLink href="/admin/itineraries/new" variant="ghost">Nuovo itinerario</ButtonLink>
+      </>} />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <h2 className="mb-2 text-lg font-semibold">Oggi · {formatCalendarDate(today)}</h2>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-5">
+        <Stat label="Conversazioni oggi" value={daily?.conversations ?? 0} href="/admin/conversations" />
+        <Stat label="Schede aperte oggi" value={daily?.cards ?? 0} />
+        {daily?.bookings != null && <Stat label="Prenotazioni in attesa" value={daily.bookings} href="/admin/bookings?status=pending" />}
+        {reviewCount !== null && <Stat label="Modifiche dello staff da controllare" value={reviewCount} href="/admin/review" />}
+        {sponsorship && <Stat label="Sponsorizzazioni in scadenza" value={sponsorship.expiring.length}
+          href="/admin/activities?sponsorship=expiring&sort=sponsorship" />}
+      </div>
+
+      <h2 className="mb-2 mt-7 text-lg font-semibold">Ultimi 30 giorni</h2>
+
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 2xl:grid-cols-5">
         <Stat label="Conversazioni" value={overview.conversations30d} />
         <Stat label="Domande dei visitatori" value={overview.messages30d} />
         <Stat label="Schede aperte" value={overview.cardsOpened30d} />
@@ -170,11 +191,12 @@ export default async function Overview() {
   );
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-lagoon-900/5">
-      <p className="text-sm text-lagoon-700/70">{label}</p>
-      <p className="mt-1 font-display text-3xl tabular-nums">{value.toLocaleString("it-IT")}</p>
-    </div>
-  );
+function Stat({ label, value, href }: { label: string; value: number; href?: string }) {
+  const style = "block rounded-2xl bg-white p-3 shadow-sm ring-1 ring-lagoon-900/5 sm:p-5";
+  const content = <>
+    <p className="text-sm text-lagoon-700/80">{label}</p>
+    <p className="mt-1 font-display text-2xl tabular-nums sm:text-3xl">{value.toLocaleString("it-IT")}</p>
+  </>;
+  return href ? <Link href={href} className={`${style} hover:ring-terracotta-400`}>{content}</Link>
+    : <div className={style}>{content}</div>;
 }
