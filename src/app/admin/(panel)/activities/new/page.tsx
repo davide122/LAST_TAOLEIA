@@ -1,0 +1,16 @@
+import Link from "next/link";
+import { listCategories } from "@/server/admin/activities";
+import { PageHeader } from "@/features/admin/ui";
+import { ActivityForm } from "../ActivityForm";
+import { saveActivityAction } from "../actions";
+
+export default async function NewActivityPage() {
+  const categories = await listCategories();
+  return (
+    <>
+      <Link href="/admin/activities" className="text-sm text-lagoon-700 hover:underline">← Attività</Link>
+      <PageHeader title="Nuova attività" subtitle="Scrivi in italiano: le altre lingue si generano dopo il salvataggio." />
+      <ActivityForm categories={categories} action={saveActivityAction.bind(null, null)} />
+    </>
+  );
+}

@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest";
+import { buildInstructions, detectLanguageSwitch } from "./prompt";
+import { speakable } from "@/features/chat/useVoice";
+
+describe("detectLanguageSwitch", () => {
+  it("detects explicit requests", () => {
+    expect(detectLanguageSwitch("Can you continue in English please?")).toBe("en");
+    expect(detectLanguageSwitch("parla in inglese")).toBe("en");
+    expect(detectLanguageSwitch("auf Deutsch bitte")).toBe("de");
+  });
+  it("does not switch on ordinary sentences", () => {
+    expect(detectLanguageSwitch("Parlami del Teatro Antico")).toBeNull();
+    expect(detectLanguageSwitch("Ich suche ein deutsches Restaurant")).toBeNull();
+  });
+});
+
+describe("buildInstructions", () => {
+  it("pins the reply language and the card acknowledgement", () => {
+    const p = buildInstructions("fr");
+    expect(p).toContain("Reply only in French");
+    expect(p).toContain("Voilà : {NAME}");
+  });
+});
+
+describe("speakable", () => {
+  it("reads keywords without underscores or markdown symbols", () => {
+    expect(speakable("Vuoi vedere le _spiagge_ o i *musei*?")).toBe("Vuoi vedere le spiagge o i  musei ?");
+  });
+});

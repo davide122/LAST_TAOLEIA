@@ -70,7 +70,15 @@ async function resolve(cleaned: string, lang: Lang): Promise<SearchResult> {
   if (candidates.length === 0) return { status: "not_found", topic };
 
   const scored = candidates
-    .map((c) => ({ row: c, score: scoreActivity(c, cleaned, tokens, category?.category ?? category?.display) }))
+    .map((c) => {
+      const hint = category?.category ?? category?.display;
+      // Score against both the localized and the original Italian name, keep the best.
+      const score = Math.max(
+        scoreActivity(c, cleaned, tokens, hint),
+        c.base_name !== c.name ? scoreActivity({ ...c, name: c.base_name }, cleaned, tokens, hint) : 0,
+      );
+      return { row: c, score };
+    })
     .sort((a, b) => b.score - a.score);
 
   const [best, second] = scored;

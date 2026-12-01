@@ -1,6 +1,7 @@
 import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { queryOne } from "../db";
 import { SESSION_COOKIE, verifySessionToken, type AdminSession } from "./session";
 
 /**
@@ -11,7 +12,11 @@ import { SESSION_COOKIE, verifySessionToken, type AdminSession } from "./session
 
 export async function getAdminSession(): Promise<AdminSession | null> {
   const store = await cookies();
-  return verifySessionToken(store.get(SESSION_COOKIE)?.value);
+  const session = await verifySessionToken(store.get(SESSION_COOKIE)?.value);
+  if (!session) return null;
+  // A revoked admin loses access immediately, not when the token expires.
+  const stillAdmin = await queryOne(`SELECT 1 FROM users WHERE id = $1`, [session.userId]).catch(() => null);
+  return stillAdmin ? session : null;
 }
 
 /** For server components: redirects to the login page when there is no session. */
@@ -25,5 +30,12 @@ export async function requireAdminPage(): Promise<AdminSession> {
 export async function requireAdminApi(): Promise<AdminSession | Response> {
   const session = await getAdminSession();
   if (!session) return Response.json({ error: "unauthorized" }, { status: 401 });
+  return session;
+}
+
+/** For server actions: throws when there is no session, so nothing runs unauthenticated. */
+export async function requireAdminAction(): Promise<AdminSession> {
+  const session = await getAdminSession();
+  if (!session) throw new Error("unauthorized");
   return session;
 }

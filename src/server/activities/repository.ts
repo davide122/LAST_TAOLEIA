@@ -12,6 +12,8 @@ import { latLngFromMapsUrl } from "./text";
 type ActivityRow = {
   id: number;
   name: string;
+  /** The original Italian name, which visitors often use whatever their language. */
+  base_name: string;
   category: string | null;
   description: string | null;
   address: string | null;
@@ -32,6 +34,7 @@ const SELECT_LOCALIZED = `
   SELECT
     a.id,
     COALESCE(NULLIF(t.name, ''), a.name)                         AS name,
+    a.name                                                       AS base_name,
     a.category,
     COALESCE(NULLIF(t.description, ''), a.description)           AS description,
     a.address,

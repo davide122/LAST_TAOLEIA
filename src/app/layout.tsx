@@ -9,7 +9,6 @@ export const metadata: Metadata = {
   title: "Taoleia · Your concierge in Taormina",
   description:
     "Taoleia is the virtual concierge of That's Taormina: ask by voice or text about places, food, beaches, history and events in Taormina.",
-  manifest: "/manifest.json",
   icons: {
     icon: [
       { url: "/favicon-32x32.png", sizes: "32x32", type: "image/png" },

@@ -1,0 +1,141 @@
+import Link from "next/link";
+import { LANGUAGE_NAMES, isLang } from "@/lib/i18n";
+import {
+  conversationsPerDay,
+  getOverview,
+  languagesSplit,
+  topCards,
+  topTerms,
+  unansweredHints,
+} from "@/server/admin/insights";
+import { EmptyState, formatDate, PageHeader, Panel } from "@/features/admin/ui";
+
+export default async function Overview() {
+  const [overview, perDay, langs, cards, terms, gaps] = await Promise.all([
+    getOverview(),
+    conversationsPerDay(30),
+    languagesSplit(),
+    topCards(8),
+    topTerms(24),
+    unansweredHints(8),
+  ]);
+
+  const max = Math.max(1, ...perDay.map((d) => d.count));
+  const langTotal = langs.reduce((s, l) => s + l.count, 0) || 1;
+
+  return (
+    <>
+      <PageHeader title="Panoramica" subtitle="Ultimi 30 giorni" />
+
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <Stat label="Conversazioni" value={overview.conversations30d} />
+        <Stat label="Domande dei visitatori" value={overview.messages30d} />
+        <Stat label="Schede aperte" value={overview.cardsOpened30d} />
+        <Stat label="Attività in guida" value={overview.activities} />
+        <Stat label="Iscritti confermati" value={overview.subscribers} />
+      </div>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-3">
+        <Panel title="Conversazioni al giorno" className="lg:col-span-2">
+          {perDay.length === 0 ? (
+            <EmptyState title="Nessun dato ancora" />
+          ) : (
+            <figure>
+              <div className="flex h-44 items-end gap-1" role="img" aria-label="Conversazioni al giorno negli ultimi 30 giorni">
+                {perDay.map((d) => (
+                  <div key={d.day} className="group relative flex-1" title={`${d.day}: ${d.count}`}>
+                    <div
+                      className="rounded-t bg-terracotta-500/80 transition group-hover:bg-terracotta-600"
+                      style={{ height: `${Math.max(2, (d.count / max) * 176)}px` }}
+                    />
+                  </div>
+                ))}
+              </div>
+              <figcaption className="mt-2 flex justify-between text-xs text-lagoon-700/60">
+                <span>{perDay[0]?.day}</span>
+                <span>massimo {max} al giorno</span>
+                <span>{perDay[perDay.length - 1]?.day}</span>
+              </figcaption>
+            </figure>
+          )}
+        </Panel>
+
+        <Panel title="Lingue">
+          {langs.length === 0 ? (
+            <EmptyState title="Nessun dato ancora" />
+          ) : (
+            <ul className="space-y-3">
+              {langs.map((l) => (
+                <li key={l.language}>
+                  <div className="flex justify-between text-sm">
+                    <span>{isLang(l.language) ? LANGUAGE_NAMES[l.language] : l.language}</span>
+                    <span className="tabular-nums text-lagoon-700/70">{Math.round((l.count / langTotal) * 100)}%</span>
+                  </div>
+                  <div className="mt-1 h-2 rounded-full bg-lagoon-900/5">
+                    <div className="h-2 rounded-full bg-lagoon-700" style={{ width: `${(l.count / langTotal) * 100}%` }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel title="Schede più aperte">
+          {cards.length === 0 ? (
+            <EmptyState title="Nessuna scheda aperta" />
+          ) : (
+            <ol className="space-y-2 text-sm">
+              {cards.map((c, i) => (
+                <li key={c.id} className="flex items-center gap-3">
+                  <span className="w-5 text-right tabular-nums text-lagoon-700/50">{i + 1}</span>
+                  <Link href={`/admin/activities/${c.id}`} className="flex-1 truncate hover:underline">
+                    {c.name}
+                  </Link>
+                  <span className="tabular-nums text-lagoon-700/70">{c.count}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </Panel>
+
+        <Panel title="Di cosa chiedono">
+          {terms.length === 0 ? (
+            <EmptyState title="Nessuna domanda ancora" />
+          ) : (
+            <ul className="flex flex-wrap gap-2">
+              {terms.map((t) => (
+                <li key={t.term} className="rounded-full bg-sand-100 px-3 py-1 text-sm">
+                  {t.term} <span className="text-lagoon-700/50">{t.count}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel title="Senza risposta" actions={<span className="text-xs text-lagoon-700/50">contenuti da aggiungere</span>}>
+          {gaps.length === 0 ? (
+            <EmptyState title="Nessuna lacuna rilevata" />
+          ) : (
+            <ul className="space-y-2 text-sm">
+              {gaps.map((g, i) => (
+                <li key={i} className="border-b border-lagoon-900/5 pb-2 last:border-0">
+                  <p>{g.question}</p>
+                  <p className="text-xs text-lagoon-700/50">{formatDate(g.at)}</p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
+    </>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-lagoon-900/5">
+      <p className="text-sm text-lagoon-700/70">{label}</p>
+      <p className="mt-1 font-display text-3xl tabular-nums">{value.toLocaleString("it-IT")}</p>
+    </div>
+  );
+}

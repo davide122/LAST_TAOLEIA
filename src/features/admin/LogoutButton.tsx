@@ -12,7 +12,7 @@ export function LogoutButton() {
         router.replace("/admin/login");
         router.refresh();
       }}
-      className="rounded-full border border-lagoon-900/15 px-4 py-2 text-sm hover:bg-lagoon-900/5"
+      className="w-full rounded-xl px-3 py-2 text-left text-sm text-sand-100/80 ring-1 ring-sand-50/15 transition hover:bg-sand-50/10"
     >
       Esci
     </button>

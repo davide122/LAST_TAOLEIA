@@ -46,7 +46,7 @@ export async function runAgentTurn(opts: {
   signal: AbortSignal;
   callbacks: AgentCallbacks;
 }): Promise<{ responseId: string; text: string }> {
-  const { apiKey, model } = openAiConfig();
+  const { apiKey, model, baseUrl } = openAiConfig();
   const instructions = buildInstructions(opts.lang);
 
   let previousResponseId = opts.previousResponseId;
@@ -56,6 +56,7 @@ export async function runAgentTurn(opts: {
 
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
     const { responseId, calls, text } = await streamOnce({
+      baseUrl,
       apiKey,
       model,
       instructions,
@@ -108,6 +109,7 @@ async function executeTool(call: FunctionCall, lang: Lang, callbacks: AgentCallb
 }
 
 async function streamOnce(opts: {
+  baseUrl: string;
   apiKey: string;
   model: string;
   instructions: string;
@@ -118,7 +120,7 @@ async function streamOnce(opts: {
   callbacks: AgentCallbacks;
 }): Promise<{ responseId: string; calls: FunctionCall[]; text: string }> {
   const res = await fetchWithRetry(
-    "https://api.openai.com/v1/responses",
+    `${opts.baseUrl}/responses`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${opts.apiKey}` },

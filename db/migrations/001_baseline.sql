@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS users (
 CREATE TABLE IF NOT EXISTS activities (
   id SERIAL PRIMARY KEY,
   name VARCHAR(255) NOT NULL,
-  email VARCHAR(255),
+  email VARCHAR(255) NOT NULL DEFAULT '',
   menu TEXT,
   prices TEXT,
   address TEXT,
@@ -132,6 +132,18 @@ CREATE TABLE IF NOT EXISTS itinerary_activities (
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS emailnova (
+  id SERIAL PRIMARY KEY,
+  email VARCHAR(255) NOT NULL UNIQUE,
+  token VARCHAR(255),
+  is_verified BOOLEAN DEFAULT false,
+  questions_left INTEGER DEFAULT 5,
+  language VARCHAR(5),
+  created_at TIMESTAMPTZ DEFAULT now(),
+  registered_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_emailnova_token ON emailnova(token);
 
 -- Speeds up the fuzzy activity search used by the assistant.
 CREATE EXTENSION IF NOT EXISTS pg_trgm;

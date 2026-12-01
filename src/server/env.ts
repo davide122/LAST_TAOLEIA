@@ -31,6 +31,7 @@ export function openAiConfig() {
   return {
     apiKey: read("OPENAI_API_KEY", nonEmpty, process.env.OPENAI_API_KEY),
     model: process.env.OPENAI_MODEL?.trim() || "gpt-4.1-mini",
+    baseUrl: (process.env.OPENAI_BASE_URL?.trim() || "https://api.openai.com/v1").replace(/\/+$/, ""),
   };
 }
 

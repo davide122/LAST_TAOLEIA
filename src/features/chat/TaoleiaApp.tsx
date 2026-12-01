@@ -1,8 +1,10 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isLang, STRINGS, type Lang } from "@/lib/i18n";
+import { isLang, NEWSLETTER, STRINGS, type Lang } from "@/lib/i18n";
+import { ServiceWorker, useOnline } from "../pwa/ServiceWorker";
 import { useLocalSetting } from "@/lib/use-local-setting";
 import { ActivityCardView } from "./ActivityCardView";
 import { Avatar } from "./Avatar";
@@ -25,6 +27,7 @@ export function TaoleiaApp() {
   const needsLanguage = storedLang === null || (storedLang !== undefined && !isLang(storedLang));
   const [tab, setTab] = useState<Tab>("chat");
   const voice = useVoice();
+  const online = useOnline();
 
   const chat = useChat({
     lang,
@@ -105,6 +108,12 @@ export function TaoleiaApp() {
         </div>
       </header>
 
+      {!online && (
+        <p role="status" className="mx-4 rounded-full bg-amber-500/90 px-4 py-1.5 text-center text-sm text-lagoon-950">
+          {t.offline}
+        </p>
+      )}
+
       <div className="px-4 py-2">
         <Avatar speaking={voice.speaking} compact={conversationStarted || tab === "map"} />
       </div>
@@ -172,6 +181,12 @@ export function TaoleiaApp() {
                     {s}
                   </button>
                 ))}
+                <Link
+                  href={`/newsletter?lang=${lang}`}
+                  className="rounded-full px-4 py-2 text-sm text-sand-100/70 underline-offset-4 hover:text-sand-50 hover:underline"
+                >
+                  {NEWSLETTER[lang].cta} →
+                </Link>
               </div>
             )}
             <div ref={endRef} />
@@ -203,6 +218,7 @@ export function TaoleiaApp() {
       </footer>
 
       {needsLanguage && <LanguageGate onPick={pickLanguage} />}
+      <ServiceWorker />
     </div>
   );
 }

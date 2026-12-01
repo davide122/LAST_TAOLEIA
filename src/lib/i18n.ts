@@ -57,6 +57,7 @@ type Dict = {
   suggestions: string[];
   mapLoading: string;
   askAbout: string;
+  offline: string;
 };
 
 export const STRINGS: Record<Lang, Dict> = {
@@ -90,6 +91,7 @@ export const STRINGS: Record<Lang, Dict> = {
     suggestions: ["Teatro Antico", "Isola Bella", "Dove mangiare stasera?", "Cosa vedere in un giorno?"],
     mapLoading: "Carico la mappa…",
     askAbout: "Chiedi a Taoleia",
+    offline: "Sei offline: Taoleia risponderà quando torna la connessione.",
   },
   en: {
     welcome:
@@ -121,6 +123,7 @@ export const STRINGS: Record<Lang, Dict> = {
     suggestions: ["Ancient Theatre", "Isola Bella", "Where to eat tonight?", "What to see in one day?"],
     mapLoading: "Loading the map…",
     askAbout: "Ask Taoleia",
+    offline: "You're offline: Taoleia will answer once you're back online.",
   },
   fr: {
     welcome:
@@ -152,6 +155,7 @@ export const STRINGS: Record<Lang, Dict> = {
     suggestions: ["Théâtre antique", "Isola Bella", "Où dîner ce soir ?", "Que voir en un jour ?"],
     mapLoading: "Chargement de la carte…",
     askAbout: "Demander à Taoleia",
+    offline: "Tu es hors ligne : Taoleia répondra dès le retour de la connexion.",
   },
   es: {
     welcome:
@@ -183,6 +187,7 @@ export const STRINGS: Record<Lang, Dict> = {
     suggestions: ["Teatro Antiguo", "Isola Bella", "¿Dónde cenar esta noche?", "¿Qué ver en un día?"],
     mapLoading: "Cargando el mapa…",
     askAbout: "Preguntar a Taoleia",
+    offline: "Estás sin conexión: Taoleia responderá cuando vuelva la conexión.",
   },
   de: {
     welcome:
@@ -214,5 +219,112 @@ export const STRINGS: Record<Lang, Dict> = {
     suggestions: ["Antikes Theater", "Isola Bella", "Wo heute Abend essen?", "Was an einem Tag sehen?"],
     mapLoading: "Karte wird geladen…",
     askAbout: "Taoleia fragen",
+    offline: "Du bist offline: Taoleia antwortet, sobald die Verbindung zurück ist.",
+  },
+};
+
+type NewsletterDict = {
+  cta: string;
+  title: string;
+  intro: string;
+  email: string;
+  subscribe: string;
+  sending: string;
+  sent: string;
+  already: string;
+  failed: string;
+  confirmTitle: string;
+  confirm: string;
+  confirmed: string;
+  invalid: string;
+  back: string;
+  privacy: string;
+};
+
+export const NEWSLETTER: Record<Lang, NewsletterDict> = {
+  it: {
+    cta: "Eventi e novità via email",
+    title: "Taormina, nella tua casella",
+    intro: "Eventi, festival e consigli di stagione scelti da Taoleia. Poche email, solo quando vale la pena.",
+    email: "La tua email",
+    subscribe: "Iscriviti",
+    sending: "Invio…",
+    sent: "Fatto! Ti ho mandato un'email: apri il link per confermare.",
+    already: "Sei già iscritto. A presto!",
+    failed: "Non sono riuscita a iscriverti. Riprova più tardi.",
+    confirmTitle: "Conferma la tua iscrizione",
+    confirm: "Confermo",
+    confirmed: "Iscrizione confermata. Benvenuto!",
+    invalid: "Questo link non è più valido. Iscriviti di nuovo per riceverne uno nuovo.",
+    back: "Torna da Taoleia",
+    privacy: "Puoi cancellarti in qualsiasi momento. Non condividiamo la tua email con nessuno.",
+  },
+  en: {
+    cta: "Events and news by email",
+    title: "Taormina, in your inbox",
+    intro: "Events, festivals and seasonal tips picked by Taoleia. Few emails, only when it's worth it.",
+    email: "Your email",
+    subscribe: "Subscribe",
+    sending: "Sending…",
+    sent: "Done! I sent you an email: open the link to confirm.",
+    already: "You're already subscribed. See you soon!",
+    failed: "I couldn't subscribe you. Please try again later.",
+    confirmTitle: "Confirm your subscription",
+    confirm: "Confirm",
+    confirmed: "Subscription confirmed. Welcome!",
+    invalid: "This link is no longer valid. Subscribe again to get a new one.",
+    back: "Back to Taoleia",
+    privacy: "Unsubscribe at any time. We never share your email.",
+  },
+  fr: {
+    cta: "Événements et nouveautés par email",
+    title: "Taormina, dans ta boîte mail",
+    intro: "Événements, festivals et conseils de saison choisis par Taoleia. Peu d'emails, seulement quand ça vaut la peine.",
+    email: "Ton email",
+    subscribe: "S'inscrire",
+    sending: "Envoi…",
+    sent: "C'est fait ! Je t'ai envoyé un email : ouvre le lien pour confirmer.",
+    already: "Tu es déjà inscrit. À bientôt !",
+    failed: "Je n'ai pas pu t'inscrire. Réessaie plus tard.",
+    confirmTitle: "Confirme ton inscription",
+    confirm: "Je confirme",
+    confirmed: "Inscription confirmée. Bienvenue !",
+    invalid: "Ce lien n'est plus valide. Inscris-toi à nouveau pour en recevoir un nouveau.",
+    back: "Retour à Taoleia",
+    privacy: "Désinscription possible à tout moment. Nous ne partageons jamais ton email.",
+  },
+  es: {
+    cta: "Eventos y novedades por email",
+    title: "Taormina, en tu bandeja de entrada",
+    intro: "Eventos, festivales y consejos de temporada elegidos por Taoleia. Pocos emails, solo cuando merece la pena.",
+    email: "Tu email",
+    subscribe: "Suscribirme",
+    sending: "Enviando…",
+    sent: "¡Listo! Te he enviado un email: abre el enlace para confirmar.",
+    already: "Ya estás suscrito. ¡Hasta pronto!",
+    failed: "No he podido suscribirte. Inténtalo más tarde.",
+    confirmTitle: "Confirma tu suscripción",
+    confirm: "Confirmo",
+    confirmed: "Suscripción confirmada. ¡Bienvenido!",
+    invalid: "Este enlace ya no es válido. Suscríbete de nuevo para recibir uno nuevo.",
+    back: "Volver a Taoleia",
+    privacy: "Puedes darte de baja cuando quieras. Nunca compartimos tu email.",
+  },
+  de: {
+    cta: "Events und News per E-Mail",
+    title: "Taormina, in deinem Postfach",
+    intro: "Events, Festivals und saisonale Tipps, ausgewählt von Taoleia. Wenige E-Mails, nur wenn es sich lohnt.",
+    email: "Deine E-Mail",
+    subscribe: "Abonnieren",
+    sending: "Senden…",
+    sent: "Erledigt! Ich habe dir eine E-Mail geschickt: Öffne den Link zur Bestätigung.",
+    already: "Du bist bereits angemeldet. Bis bald!",
+    failed: "Die Anmeldung hat nicht geklappt. Bitte versuche es später erneut.",
+    confirmTitle: "Bestätige dein Abo",
+    confirm: "Bestätigen",
+    confirmed: "Abo bestätigt. Willkommen!",
+    invalid: "Dieser Link ist nicht mehr gültig. Melde dich erneut an, um einen neuen zu erhalten.",
+    back: "Zurück zu Taoleia",
+    privacy: "Jederzeit abbestellbar. Wir geben deine E-Mail niemals weiter.",
   },
 };
