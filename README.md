@@ -87,6 +87,7 @@ psql "$DATABASE_URL" -f db/migrations/004_activity_images.sql
 psql "$DATABASE_URL" -f db/migrations/004_partner_bookings.sql
 psql "$DATABASE_URL" -f db/migrations/004_place_kinds.sql
 psql "$DATABASE_URL" -f db/migrations/004_visitor_itineraries.sql
+psql "$DATABASE_URL" -f db/migrations/005_staff_review.sql
 ```
 
 ## Environment
@@ -104,7 +105,8 @@ See `.env.example`. `AUTH_SECRET` replaces the old `JWT_SECRET`; the old name is
 - **Conversations**: searchable log, with the cards each one opened.
 - **Newsletter**: subscribers, CSV export of confirmed ones (safe against spreadsheet formula injection), removal on request.
 - **Partners**: receipts, active coverage, 30 days of card opens, cost per open and CSV export.
-- **Audit log**: filter recorded backoffice changes by operator, action or entity.
+- **Review**: approve staff changes, publish staff-created drafts and verify staff-recorded payments. Pending payments have no effect on sponsorship or revenue.
+- **Audit log**: filter recorded backoffice changes by operator, action or entity. Administrators can open an activity’s history and restore earlier text fields.
 - **Administrators**: grant, change or revoke staff roles. Existing accounts keep the administrator role. Editors can manage content. Deletion, payments, partners, audit, user management and settings require the administrator role.
 - **Settings**: control the public Partner label. It is enabled by default. The disclosure is described at `/come-funziona`.
 
@@ -127,7 +129,7 @@ DELETE FROM bookings
 WHERE booking_date <= (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Rome')::date - 180;
 ```
 
-The assistant caches search results for five minutes, so edits to an activity reach the chat within five minutes.
+The assistant reads the current publication and sponsorship state on each search.
 
 ## Map tiles
 
@@ -139,7 +141,7 @@ The public map and category endpoints cache their responses at the CDN for five 
 
 ## Testing
 
-`npm test` runs in-process Postgres (PGlite) with the legacy fixture, applies each migration **twice**, then loads the sponsorship fixture. Chat tests consume an in-process OpenAI SSE fixture. The suite uses neither database credentials nor listening sockets.
+`npm test` runs in-process Postgres (PGlite) with the legacy fixture and applies each migration **twice**. Chat tests consume an in-process OpenAI SSE fixture. Legacy receipts are loaded before migration 005 to check that they remain verified. The suite uses neither database credentials nor listening sockets.
 
 ## Deploying
 
@@ -183,4 +185,4 @@ npm run users:seed               # create or update the admin and staff accounts
 npm run users:seed -- --prune    # same, and remove every other backoffice account
 ```
 
-`admin` sees everything. `editor` (staff) manages content but cannot see payments, partners, bookings, the audit log or other accounts, and cannot delete. Every create, update and delete by staff is recorded in the audit log with who did it and when.
+`admin` sees everything. `editor` (staff) manages content but cannot see payments, partners, bookings, the audit log or other accounts, and cannot delete. Staff can record a pending payment when creating an activity. The review queue records what staff changed and who changed it. New staff activities become public after approval.
