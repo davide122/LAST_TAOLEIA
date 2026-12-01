@@ -13,7 +13,7 @@ export function auditedTransaction<T>(actor: AdminSession | undefined, fn: (tx: 
 }
 
 export const AuditFilters = z.object({
-  entity: z.enum(["activity", "payment", "itinerary", "keyword", "admin"]).optional().catch(undefined),
+  entity: z.enum(["activity", "payment", "itinerary", "keyword", "admin", "partner_user"]).optional().catch(undefined),
   action: z.enum(["create", "update", "delete"]).optional().catch(undefined),
   who: z.string().trim().max(254).catch(""),
   before: z.string().regex(/^\d{1,18}$/).catch(""),

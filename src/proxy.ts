@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { SESSION_COOKIE, verifySessionToken } from "./server/auth/session";
+import { PARTNER_CACHE_CONTROL, PARTNER_COOKIE, SESSION_COOKIE, verifyPartnerToken, verifySessionToken } from "./server/auth/session";
 
 /**
  * First line of defence for the admin area. Every admin page and API handler
@@ -8,20 +8,25 @@ import { SESSION_COOKIE, verifySessionToken } from "./server/auth/session";
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  const isPublic = pathname === "/admin/login" || pathname === "/api/admin/auth/login";
-  if (isPublic) return NextResponse.next();
+  const partner = pathname === "/partner" || pathname.startsWith("/partner/") || pathname.startsWith("/api/partner/");
+  const area = partner ? "partner" : "admin";
+  const headers = partner ? { "Cache-Control": PARTNER_CACHE_CONTROL } : undefined;
+  const isPublic = pathname === `/${area}/login` || pathname === `/api/${area}/auth/login`;
+  if (isPublic) return NextResponse.next({ headers });
 
-  const session = await verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value);
-  if (session) return NextResponse.next();
+  const session = partner
+    ? await verifyPartnerToken(request.cookies.get(PARTNER_COOKIE)?.value)
+    : await verifySessionToken(request.cookies.get(SESSION_COOKIE)?.value);
+  if (session) return NextResponse.next({ headers });
 
   if (pathname.startsWith("/api/")) {
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+    return NextResponse.json({ error: "unauthorized" }, { status: 401, headers });
   }
-  const login = new URL("/admin/login", request.url);
+  const login = new URL(`/${area}/login`, request.url);
   login.searchParams.set("next", pathname);
-  return NextResponse.redirect(login);
+  return NextResponse.redirect(login, { headers });
 }
 
 export const config = {
-  matcher: ["/admin/:path*", "/api/admin/:path*"],
+  matcher: ["/admin/:path*", "/api/admin/:path*", "/partner/:path*", "/api/partner/:path*"],
 };
