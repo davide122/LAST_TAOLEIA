@@ -1,8 +1,10 @@
 import "server-only";
 import { query } from "../db";
 import type { Lang } from "@/lib/i18n";
-import type { ActivityCard, MapPoint } from "@/lib/types";
-import { latLngFromMapsUrl } from "./text";
+import type { ActivityCard, MapPoint, MapRoute } from "@/lib/types";
+import { dateInRome } from "../sponsorship/dates";
+import { PARTNER_LABEL_SQL, partnerDisclosureKey } from "../settings";
+import { latLngFromMapsUrl, normalize } from "./text";
 
 /**
  * All reads of the `activities` table for the public site go through here.
@@ -83,13 +85,14 @@ export async function findByPatterns(lang: Lang, patterns: string[]): Promise<Ac
 }
 
 export async function toCard(row: ActivityRow, lang: Lang): Promise<ActivityCard> {
-  const images = await query<{ image_url: string; description: string | null }>(
-    `SELECT image_url, description
-       FROM activity_images
-      WHERE activity_id = $1
-      ORDER BY is_main DESC NULLS LAST, id ASC
-      LIMIT 12`,
-    [row.id],
+  const [details] = await query<{ images: ActivityCard["images"]; partner: boolean }>(
+    `SELECT COALESCE((
+       SELECT jsonb_agg(jsonb_build_object('url', i.image_url, 'alt', i.description) ORDER BY i.is_main DESC NULLS LAST, i.id)
+         FROM (SELECT id, image_url, description, is_main FROM activity_images WHERE activity_id = $1
+                ORDER BY is_main DESC NULLS LAST, id LIMIT 12) i
+     ), '[]') AS images, (${PARTNER_LABEL_SQL}) AS partner
+       FROM activities a WHERE a.id = $1`,
+    [row.id, dateInRome(), partnerDisclosureKey],
   );
   return {
     id: row.id,
@@ -107,9 +110,18 @@ export async function toCard(row: ActivityRow, lang: Lang): Promise<ActivityCard
     offers: row.offers,
     specialties: row.specialties,
     audioGuideText: row.audio_guide_text,
-    images: images.map((i) => ({ url: i.image_url, alt: i.description })),
+    images: details?.images ?? [],
+    ...(details?.partner ? { partner: true } : {}),
     lang,
   };
+}
+
+export async function getPartnerFlag(id: number) {
+  const [result] = await query<{ partner: boolean }>(
+    `SELECT (${PARTNER_LABEL_SQL}) AS partner FROM activities a WHERE a.id = $1`,
+    [id, dateInRome(), partnerDisclosureKey],
+  );
+  return result?.partner === true;
 }
 
 function normalizeWebsite(url: string | null): string | null {
@@ -118,30 +130,61 @@ function normalizeWebsite(url: string | null): string | null {
   return /^https?:\/\//i.test(u) ? u : `https://${u}`;
 }
 
-export async function listMapPoints(lang: Lang): Promise<MapPoint[]> {
+async function mapActivities(lang: Lang) {
   const rows = await query<{
-    id: number;
-    name: string;
-    category: string | null;
-    address: string | null;
-    google_maps_url: string | null;
-    latitude: number | null;
-    longitude: number | null;
+    id: number; name: string; base_name: string; category: string | null; image: string | null;
+    sponsored: boolean; google_maps_url: string | null; latitude: number | null; longitude: number | null;
   }>(
-    `SELECT a.id, COALESCE(NULLIF(t.name, ''), a.name) AS name, a.category, a.address,
-            a.google_maps_url, a.latitude, a.longitude
+    `SELECT a.id, a.name AS base_name, COALESCE(NULLIF(t.name, ''), a.name) AS name, a.category,
+            a.google_maps_url, a.latitude, a.longitude,
+            (SELECT COALESCE(NULLIF(thumbnail_url, ''), image_url) FROM activity_images i WHERE i.activity_id = a.id
+              ORDER BY is_main DESC NULLS LAST, id LIMIT 1) AS image,
+            (${PARTNER_LABEL_SQL}) AS sponsored
        FROM activities a
        LEFT JOIN activity_translations t ON t.activity_id = a.id AND t.language_code = $1
-      WHERE a.latitude IS NOT NULL OR (a.google_maps_url IS NOT NULL AND a.google_maps_url <> '')
-      ORDER BY name`,
-    [lang],
+      WHERE (a.latitude IS NOT NULL AND a.longitude IS NOT NULL) OR NULLIF(a.google_maps_url, '') IS NOT NULL
+      ORDER BY name, a.id`,
+    [lang, dateInRome(), partnerDisclosureKey],
   );
-  return rows.flatMap((r) => {
-    // Stored coordinates first (resolved from short links), then whatever the URL itself carries.
-    const position: [number, number] | null =
-      r.latitude !== null && r.longitude !== null ? [r.latitude, r.longitude] : latLngFromMapsUrl(r.google_maps_url);
-    return position ? [{ id: r.id, name: r.name, category: r.category, address: r.address, position }] : [];
+  return rows.flatMap((row) => {
+    const coords = row.latitude !== null && row.longitude !== null
+      ? [row.latitude, row.longitude] as const : latLngFromMapsUrl(row.google_maps_url);
+    if (!coords) return [];
+    const [lat, lng] = coords;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return [];
+    const point: MapPoint = { id: row.id, name: row.name, category: row.category, lat, lng,
+      ...(row.image && { image: row.image }), ...(row.sponsored && { sponsored: true }) };
+    return [{ point, baseName: row.base_name }];
   });
+}
+
+export async function listMapPoints(lang: Lang): Promise<MapPoint[]> {
+  return (await mapActivities(lang)).map(({ point }) => point);
+}
+
+export async function getPublicMap(lang: Lang) {
+  const [activities, itineraries] = await Promise.all([
+    mapActivities(lang),
+    query<{ id: number; title: string; stops: string[] }>(
+      `SELECT i.id, i.title, array_agg(s.title ORDER BY s.day_index, s.start_time, s.id) AS stops
+         FROM itineraries i JOIN itinerary_activities s ON s.itinerary_id = i.id
+        GROUP BY i.id ORDER BY i.title, i.id`,
+    ),
+  ]);
+  const byName = new Map<string, number>();
+  for (const { point, baseName } of activities) {
+    const name = normalize(baseName);
+    const previous = byName.get(name);
+    if (previous === undefined || point.id < previous) byName.set(name, point.id);
+  }
+  const routes: MapRoute[] = itineraries.flatMap((itinerary) => {
+    const stops = itinerary.stops.flatMap((name) => {
+      const match = byName.get(normalize(name));
+      return match === undefined ? [] : [match];
+    });
+    return stops.length ? [{ ...itinerary, stops }] : [];
+  });
+  return { points: activities.map(({ point }) => point), routes };
 }
 
 export async function getActivityCardById(id: number, lang: Lang): Promise<ActivityCard | null> {

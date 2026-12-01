@@ -328,3 +328,46 @@ export const NEWSLETTER: Record<Lang, NewsletterDict> = {
     privacy: "Jederzeit abbestellbar. Wir geben deine E-Mail niemals weiter.",
   },
 };
+
+export const HOW_IT_WORKS: Record<Lang, { title: string; paragraphs: string[] }> = {
+  it: {
+    title: "Come Taoleia sceglie i luoghi",
+    paragraphs: [
+      "Taoleia parte da quello che cerchi. Se chiedi di un luogo preciso, cerca quel luogo. Per una richiesta più ampia, dà priorità alle attività più pertinenti.",
+      "Tra proposte ugualmente pertinenti, Taoleia può dare precedenza alle attività con una sponsorizzazione attiva. L’etichetta «Partner», quando visibile, segnala queste attività.",
+      "Le sponsorizzazioni non cambiano i fatti riportati nelle schede né le recensioni.",
+    ],
+  },
+  en: {
+    title: "How Taoleia chooses places",
+    paragraphs: [
+      "Taoleia starts with what you’re looking for. If you ask for a specific place, she looks for it. For broader requests, she prioritises the most relevant places.",
+      "When options are equally relevant, Taoleia may give priority to places with an active sponsorship. The Partner label identifies these places when it is displayed.",
+      "Sponsorship never changes the facts shown on cards or the reviews.",
+    ],
+  },
+  fr: {
+    title: "Comment Taoleia choisit les lieux",
+    paragraphs: [
+      "Taoleia part de votre demande. Si vous cherchez un lieu précis, elle le recherche. Pour une demande plus large, elle privilégie les lieux les plus pertinents.",
+      "À pertinence égale, Taoleia peut donner la priorité aux lieux bénéficiant d’un partenariat actif. La mention « Partenaire », lorsqu’elle est affichée, signale ces lieux.",
+      "Le partenariat ne modifie ni les faits présentés dans les fiches ni les avis.",
+    ],
+  },
+  es: {
+    title: "Cómo elige Taoleia los lugares",
+    paragraphs: [
+      "Taoleia parte de lo que buscas. Si preguntas por un lugar concreto, lo busca. Para peticiones más amplias, da prioridad a los lugares más pertinentes.",
+      "Entre opciones igualmente pertinentes, Taoleia puede dar prioridad a los lugares con un patrocinio activo. La etiqueta «Colaborador», cuando aparece, señala estos lugares.",
+      "El patrocinio no cambia los datos de las fichas ni las reseñas.",
+    ],
+  },
+  de: {
+    title: "Wie Taoleia Orte auswählt",
+    paragraphs: [
+      "Taoleia richtet sich nach deiner Anfrage. Wenn du nach einem bestimmten Ort fragst, sucht sie genau diesen Ort. Bei allgemeineren Anfragen haben die relevantesten Orte Vorrang.",
+      "Bei gleich relevanten Vorschlägen kann Taoleia Orte mit einem aktiven Sponsoring bevorzugen. Das Label „Partner“ kennzeichnet solche Orte, wenn es angezeigt wird.",
+      "Sponsoring ändert weder die Fakten in den Einträgen noch die Bewertungen.",
+    ],
+  },
+};

@@ -3,7 +3,7 @@ import type { Lang } from "@/lib/i18n";
 import type { ActivityCard } from "@/lib/types";
 import { dateInRome } from "../sponsorship/dates";
 import { getSponsorshipWeights } from "../sponsorship/repository";
-import { findByCategory, findByExactName, findByPatterns, findCategoryMatch, toCard, type ActivityCandidate } from "./repository";
+import { findByCategory, findByExactName, findByPatterns, findCategoryMatch, getPartnerFlag, toCard, type ActivityCandidate } from "./repository";
 import {
   cleanQuery,
   compareActivityRank,
@@ -44,7 +44,14 @@ export async function searchActivity(rawQuery: string, lang: Lang): Promise<Sear
 
   const key = `${lang}:${cleaned.toLowerCase()}`;
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.result;
+  if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
+    if (hit.result.status !== "found") return hit.result;
+    // Disclosure follows live payments and settings even when a card is cached.
+    const card = { ...hit.result.card };
+    delete card.partner;
+    if (await getPartnerFlag(card.id)) card.partner = true;
+    return { status: "found", card };
+  }
 
   const result = await resolve(cleaned, lang, dateInRome());
   // Ranked options use live payments and the current calendar date.

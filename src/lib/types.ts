@@ -19,15 +19,21 @@ export type ActivityCard = {
   audioGuideText: string | null;
   images: { url: string; alt: string | null }[];
   lang: Lang;
+  partner?: boolean;
 };
 
 export type MapPoint = {
   id: number;
   name: string;
   category: string | null;
-  address: string | null;
-  position: [number, number];
+  lat: number;
+  lng: number;
+  image?: string;
+  sponsored?: boolean;
 };
+
+export type MapRoute = { id: number; title: string; stops: number[] };
+export type MapData = { points: MapPoint[]; routes: MapRoute[] };
 
 /** Events streamed from /api/chat to the browser (one JSON object per SSE `data:` line). */
 export type ChatEvent =
