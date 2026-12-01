@@ -174,6 +174,10 @@ async function streamOnce(opts: {
         tool_choice: opts.allowTools ? "auto" : "none",
         stream: true,
         store: true,
+        // Guards: a hard cap on reply length (replies are short by design), and very long
+        // conversations drop their oldest turns instead of failing at the context limit.
+        max_output_tokens: 400,
+        truncation: "auto",
         ...(opts.previousResponseId ? { previous_response_id: opts.previousResponseId } : {}),
       }),
       signal: opts.signal,
