@@ -12,6 +12,11 @@ export function speakable(text: string): string {
 
 const STORAGE_KEY = "taoleia.voice";
 
+/** Cacheable speech URL for one sentence (see /api/tts/say). */
+export function sentenceUrl(text: string, lang: Lang): string {
+  return `/api/tts/say?lang=${lang}&text=${encodeURIComponent(text)}`;
+}
+
 // One <audio> element for the whole page, created lazily in the browser.
 let sharedAudio: HTMLAudioElement | null = null;
 const getAudio = () => (sharedAudio ??= new Audio());
@@ -121,12 +126,14 @@ export function useVoice() {
       try {
         const res = cachedUrl
           ? await fetch(cachedUrl, { signal: controller.signal })
-          : await fetch("/api/tts", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ text: clean, lang }),
-              signal: controller.signal,
-            });
+          : clean.length <= 600
+            ? await fetch(sentenceUrl(clean, lang), { signal: controller.signal })
+            : await fetch("/api/tts", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ text: clean, lang }),
+                signal: controller.signal,
+              });
         if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
         const data = (await res.json()) as { audio: string; alignment: Alignment | null };
         if (controller.signal.aborted) return;
@@ -173,13 +180,9 @@ export function useVoice() {
       let playing = false;
       let wake: (() => void) | null = null;
 
+      // GET per sentence: identical sentences are served from the CDN cache, paid for once.
       const fetchSpeech = (text: string) =>
-        fetch("/api/tts", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text, lang }),
-          signal: controller.signal,
-        })
+        fetch(sentenceUrl(text, lang), { signal: controller.signal })
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null);
 
