@@ -44,13 +44,20 @@ run("activity search", () => {
     expect(r.status === "found" && r.card.id).toBe(1);
   });
 
+  it("suggests places whose category is a free-form list, singular or plural", async () => {
+    // Regression: production categories look like "Itinerari natura, Parco naturale - Spiaggia - Top 5".
+    const { suggestPlaces } = await import("./activities/search");
+    const names = (await suggestPlaces("spiagge", 3, "it")).map((o) => o.name);
+    expect(names).toContain("Spiaggia di Mazzarò");
+  });
+
   it("treats a bare category as too general, in any language", async () => {
     const { searchActivity } = await import("./activities/search");
     expect((await searchActivity("spiagge", "it")).status).toBe("too_general");
-    expect(await searchActivity("beaches", "en")).toMatchObject({
-      status: "too_general",
-      options: [{ id: 2, name: "Isola Bella", category: "Spiagge", short_hint: expect.any(String) }],
-    });
+    const beaches = await searchActivity("beaches", "en");
+    expect(beaches.status).toBe("too_general");
+    // Both beaches: the one filed under "Spiagge" and the one whose free-form list says "Spiaggia".
+    expect(beaches.status === "too_general" && beaches.options.map((o) => o.name).sort()).toEqual(["Isola Bella", "Spiaggia di Mazzarò"]);
   });
 
   it("does not invent matches", async () => {
@@ -254,5 +261,15 @@ run("map positions", () => {
     const points = await listMapPoints("it");
     expect(points.find((p) => p.id === 1)?.position).toEqual([37.8523, 15.292]);
     expect((await backfillCoordinates()).updated).toBe(0); // idempotent
+  });
+});
+
+run("place suggestions across languages", () => {
+  it("finds Italian-catalogued places from topics in other languages", async () => {
+    const { suggestPlaces } = await import("./activities/search");
+    for (const [topic, lang] of [["beaches", "en"], ["plages", "fr"], ["Strände", "de"], ["spiaggia", "it"]] as const) {
+      const names = (await suggestPlaces(topic, 3, lang)).map((o) => o.name);
+      expect(names.length, topic).toBeGreaterThan(0);
+    }
   });
 });

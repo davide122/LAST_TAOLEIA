@@ -63,8 +63,34 @@ export async function findByExactName(lang: Lang, name: string): Promise<Activit
   );
 }
 
+/**
+ * Activities in a category. In production `category` is a free-form list
+ * ("Itinerari natura, Parco naturale - Spiaggia - Top 5"), so the category is
+ * matched against each item of the list, by stem: "Spiagge" finds "Spiaggia",
+ * "Musei" finds "Museo".
+ */
 export async function findByCategory(lang: Lang, category: string): Promise<ActivityRow[]> {
-  return query<ActivityRow>(`${SELECT_LOCALIZED} WHERE lower(a.category) = lower($2)`, [lang, category]);
+  const stem = categoryStem(category);
+  if (!stem) return [];
+  return query<ActivityRow>(
+    `${SELECT_LOCALIZED}
+     WHERE EXISTS (
+       SELECT 1 FROM regexp_split_to_table(lower(COALESCE(a.category, '')), '\\s*[,;/|–-]\\s*') AS part
+        WHERE part = lower($2) OR part LIKE $3
+     )`,
+    [lang, category.trim(), `${stem}%`],
+  );
+}
+
+/** Drops the plural/singular ending so both forms match; never shorter than four letters. */
+export function categoryStem(category: string): string {
+  const c = category
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+  if (c.length < 4) return c;
+  return c.slice(0, Math.max(4, c.length - 2)).replace(/[%_\\]/g, "");
 }
 
 export async function findByPatterns(lang: Lang, patterns: string[]): Promise<ActivityRow[]> {

@@ -302,3 +302,7 @@ INSERT INTO conversation_messages (conversation_id,role,content) VALUES (1,'user
 
 -- Production has generic keywords that also appear inside place names ("Teatro" in "Teatro Antico").
 INSERT INTO keywords (keyword, category) VALUES ('Teatro', 'Eventi');
+
+-- Production categories are free-form lists, singular or plural.
+INSERT INTO activities (name, email, category, description, address, google_maps_url)
+VALUES ('Spiaggia di Mazzarò', '', 'Itinerari natura, Parco naturale - Spiaggia - Top 5', 'Baia di ciottoli sotto Taormina.', 'Via Nazionale', 'https://maps.google.com/?q=37.8610,15.2950');

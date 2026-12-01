@@ -92,13 +92,42 @@ export async function suggestPlaces(rawTopic: string, max: number, lang: Lang, t
 
   const tokens = tokenize(topic);
   const category = await findCategoryMatch(lang, normalize(topic), tokens);
-  const candidates = category
-    ? await categoryCandidates(lang, category.category)
+
+  // Categories are Italian free-form lists: try the matched category, the topic itself
+  // and its Italian equivalents ("restaurants" -> "ristorante", "Strände" -> "spiaggia").
+  const terms = [...new Set([category?.category, topic, ...topicSynonyms(topic)].filter((t): t is string => Boolean(t)))];
+  const byId = new Map<number, ScoredCandidate>();
+  for (const term of terms) {
+    for (const candidate of await categoryCandidates(lang, term)) byId.set(candidate.row.id, candidate);
+  }
+  const candidates = byId.size
+    ? [...byId.values()]
     : (await findByPatterns(lang, queryPatterns(topic, tokens))).map((row) => {
         const description = [row.description, row.specialties, row.offers, row.proposals].filter(Boolean).join(" ");
         return { row, relevance: scoreCandidate({ ...row, description }, topic, tokens).relevance };
       });
   return rankOptions(candidates, MIN_SUGGESTION_RELEVANCE, today, limit, true);
+}
+
+/** Common visitor topics in five languages, mapped to how categories are written in the database. */
+const TOPIC_SYNONYMS: [RegExp, string[]][] = [
+  [/\b(ristorant|restaurant|restaurante|essen|eat|dinner|cena|pranzo|lunch|diner|dîner|mangiare|cenar|comer)/, ["ristorante", "food"]],
+  [/\b(spiagg|beach|plage|playa|strand|lido|mare|sea|mer)/, ["spiaggia"]],
+  [/\b(muse)/, ["museo"]],
+  [/\b(chies|church|église|eglise|iglesia|kirche)/, ["chiesa"]],
+  [/\b(pizz)/, ["pizzeria"]],
+  [/\b(gelat|ice cream|glace|helado|eis)/, ["gelateria"]],
+  [/\b(bar|drink|aperitiv|cocktail)/, ["bar"]],
+  [/\b(vino|wine|vin|wein|degust)/, ["enoteca", "degustazione vini"]],
+  [/\b(hotel|dormire|sleep|alloggi|hébergement|unterkunft)/, ["hotel"]],
+  [/\b(storic|histor|archeolog|ruin|monument)/, ["siti storici", "monumenti"]],
+  [/\b(tour|escursion|excursion|ausflug|experience|esperienz)/, ["tour", "experience"]],
+  [/\b(shop|negozi|boutique|einkauf|compras)/, ["shopping"]],
+];
+
+export function topicSynonyms(topic: string): string[] {
+  const t = normalize(topic);
+  return TOPIC_SYNONYMS.flatMap(([re, terms]) => (re.test(t) ? terms : []));
 }
 
 async function categoryCandidates(lang: Lang, category: string): Promise<ScoredCandidate[]> {
