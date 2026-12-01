@@ -7,6 +7,8 @@ import { isLang, NEWSLETTER, STRINGS, type Lang } from "@/lib/i18n";
 import { ServiceWorker, useOnline } from "../pwa/ServiceWorker";
 import { useLocalSetting } from "@/lib/use-local-setting";
 import { ActivityCardView } from "./ActivityCardView";
+import { BookingForm } from "../booking/BookingForm";
+import { ItineraryCard } from "../itinerary/ItineraryCard";
 import { Avatar } from "./Avatar";
 import { Composer } from "./Composer";
 import { LanguageGate, LanguageSelect } from "./LanguagePicker";
@@ -173,6 +175,24 @@ export function TaoleiaApp() {
                         : voice.speak(m.card.audioGuideText ?? "", m.card.lang, key, true, guideUrl(m.card))
                     }
                   />
+                );
+              }
+              if (m.role === "booking") {
+                return m.done ? (
+                  <p key={m.id} role="status" className="w-fit max-w-[90%] rounded-3xl rounded-bl-md bg-emerald-50 px-4 py-3 text-[15px] text-emerald-900">
+                    {STRINGS[lang].bookingSent(m.activityName)}
+                  </p>
+                ) : (
+                  <div key={m.id} className="overflow-hidden rounded-3xl bg-sand-50 p-1 shadow-xl shadow-black/20 animate-[cardIn_.45s_cubic-bezier(.2,.8,.2,1)]">
+                    <BookingForm activityId={m.activityId} activityName={m.activityName} lang={lang} onDone={() => chat.markBookingDone(m.id)} />
+                  </div>
+                );
+              }
+              if (m.role === "itinerary") {
+                return (
+                  <div key={m.id} className="animate-[cardIn_.45s_cubic-bezier(.2,.8,.2,1)]">
+                    <ItineraryCard itinerary={m.itinerary} lang={lang} onOpenPlace={(id) => void chat.openCard(id, lang)} />
+                  </div>
                 );
               }
               return (

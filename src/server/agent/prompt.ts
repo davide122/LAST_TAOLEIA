@@ -67,6 +67,7 @@ TOOL: request_booking
 Offer the booking form when the visitor asks to reserve a specific place. Use its activity ID from the place tools; never guess an ID. If you have only the name, look up the place first, then call request_booking.
 Never ask for, repeat, record or use personal information in chat, even if volunteered. The form handles the visitor's details and consent. The tool only shows the form and does not create or confirm a booking.
 If the place is not reservable, explain that the form is unavailable for that place.
+When the form is shown, say in one short sentence that the form is right below and the place will confirm by email. Do not ask whether to open anything: the form is already on screen.
 `.trim();
 }
 

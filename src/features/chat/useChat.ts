@@ -2,13 +2,15 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { STRINGS, type Lang } from "@/lib/i18n";
-import type { ActivityCard, ChatEvent } from "@/lib/types";
+import type { ActivityCard, ChatEvent, VisitorItinerary } from "@/lib/types";
 import { takeSentences } from "./sentences";
 
 export type ChatMessage =
   | { id: string; role: "user"; text: string }
   | { id: string; role: "assistant"; text: string; pending: boolean; error?: boolean }
-  | { id: string; role: "card"; card: ActivityCard };
+  | { id: string; role: "card"; card: ActivityCard }
+  | { id: string; role: "booking"; activityId: number; activityName: string; done?: boolean }
+  | { id: string; role: "itinerary"; itinerary: VisitorItinerary };
 
 const SESSION_KEY = "taoleia.session";
 
@@ -65,6 +67,16 @@ export function useChat(opts: {
         all.map((msg) => (msg.id === assistantId && msg.role === "assistant" ? ({ ...msg, ...fn(msg) } as ChatMessage) : msg)),
       );
 
+    // Cards, booking forms and itineraries go right after the reply that produced them, in order.
+    let inserted = 0;
+    const placeAfterReply = (item: ChatMessage) =>
+      setMessages((all) => {
+        const i = all.findIndex((m) => m.id === assistantId);
+        if (i < 0) return [...all, item];
+        const at = i + 1 + inserted++;
+        return [...all.slice(0, at), item, ...all.slice(at)];
+      });
+
     let full = "";
     let failed: ChatEvent | null = null;
     // Speak sentence by sentence while the reply is still streaming.
@@ -112,15 +124,15 @@ export function useChat(opts: {
               update(() => ({ text: full }));
               speakReady(false);
               break;
-            case "card": {
-              // Cards go right after the assistant bubble that opened them.
-              const card: ChatMessage = { id: newId(), role: "card", card: event.card };
-              setMessages((all) => {
-                const i = all.findIndex((m) => m.id === assistantId);
-                return i < 0 ? [...all, card] : [...all.slice(0, i + 1), card, ...all.slice(i + 1)];
-              });
+            case "card":
+              placeAfterReply({ id: newId(), role: "card", card: event.card });
               break;
-            }
+            case "booking":
+              placeAfterReply({ id: newId(), role: "booking", activityId: event.activityId, activityName: event.activityName });
+              break;
+            case "itinerary":
+              placeAfterReply({ id: newId(), role: "itinerary", itinerary: event.itinerary });
+              break;
             case "language":
               lang = event.lang;
               optsRef.current.onLanguage(event.lang);
@@ -170,5 +182,17 @@ export function useChat(opts: {
     setMessages([]);
   }, []);
 
-  return { messages, busy, send, reset };
+  /** Opens a place by id (a stop of an itinerary) without asking the model. */
+  const openCard = useCallback(async (activityId: number, lang: Lang) => {
+    const res = await fetch(`/api/activities/card?id=${activityId}&lang=${lang}`).catch(() => null);
+    if (!res?.ok) return;
+    const { card } = (await res.json()) as { card: ActivityCard };
+    setMessages((all) => [...all, { id: newId(), role: "card", card }]);
+  }, []);
+
+  const markBookingDone = useCallback((id: string) => {
+    setMessages((all) => all.map((m) => (m.id === id && m.role === "booking" ? { ...m, done: true } : m)));
+  }, []);
+
+  return { messages, busy, send, reset, openCard, markBookingDone };
 }
