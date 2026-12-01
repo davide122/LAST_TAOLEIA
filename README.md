@@ -175,3 +175,12 @@ npm run db:migrate -- --apply   # verified backup to ~/LAST_TAOLEIA_backups, the
 ```
 
 Migrations run in name order, each in its own transaction, and are recorded in `schema_migrations`, so each one runs only once. A migration that would change the row count of any table is rolled back. `DATABASE_URL` comes from `.env.local`.
+
+## Backoffice accounts
+
+```bash
+npm run users:seed               # create or update the admin and staff accounts from .env.local (SEED_*)
+npm run users:seed -- --prune    # same, and remove every other backoffice account
+```
+
+`admin` sees everything. `editor` (staff) manages content but cannot see payments, partners, bookings, the audit log or other accounts, and cannot delete. Every create, update and delete by staff is recorded in the audit log with who did it and when.

@@ -18,6 +18,8 @@ import zlib from "node:zlib";
 import pg from "pg";
 
 const apply = process.argv.includes("--apply");
+// Configuration tables a migration may seed with default rows. Everything else is data.
+const SEEDABLE = new Set(["app_settings", "schema_migrations"]);
 const url = process.env.DATABASE_URL;
 if (!url) {
   console.error("DATABASE_URL is not set (put it in .env.local).");
@@ -83,7 +85,11 @@ for (const name of pending) {
   try {
     await client.query(sql);
     const after = await counts();
-    const changed = Object.keys(before).filter((t) => before[t] !== after[t]);
+    // No table may ever lose rows. Data tables must not change at all; only configuration
+    // tables may gain rows (a migration seeding default settings).
+    const lost = Object.keys(before).filter((t) => (after[t] ?? 0) < before[t]);
+    if (lost.length) throw new Error(`rows deleted in: ${lost.join(", ")}`);
+    const changed = Object.keys(before).filter((t) => before[t] !== after[t] && !SEEDABLE.has(t));
     if (changed.length) throw new Error(`row counts changed in: ${changed.join(", ")}`);
     if (apply) {
       await client.query(`INSERT INTO schema_migrations (name) VALUES ($1)`, [name]);
