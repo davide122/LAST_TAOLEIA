@@ -103,7 +103,11 @@ export function useVoice() {
   }, []);
 
   const speak = useCallback(
-    async (text: string, lang: Lang, key = "reply", force = false) => {
+    /**
+     * `cachedUrl`: for fixed texts (greeting, audio guides) a GET URL served by
+     * the CDN, so the speech is paid for once instead of on every play.
+     */
+    async (text: string, lang: Lang, key = "reply", force = false, cachedUrl?: string) => {
       if (!enabled && !force) return;
       const clean = speakable(text);
       if (!clean) return;
@@ -115,12 +119,14 @@ export function useVoice() {
       // The analyser is only created inside a real tap (see the effect below); here we just wake it.
       if (audioContext?.state === "suspended") await audioContext.resume().catch(() => {});
       try {
-        const res = await fetch("/api/tts", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: clean, lang }),
-          signal: controller.signal,
-        });
+        const res = cachedUrl
+          ? await fetch(cachedUrl, { signal: controller.signal })
+          : await fetch("/api/tts", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ text: clean, lang }),
+              signal: controller.signal,
+            });
         if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
         const data = (await res.json()) as { audio: string; alignment: Alignment | null };
         if (controller.signal.aborted) return;

@@ -12,13 +12,22 @@ import { Composer } from "./Composer";
 import { LanguageGate, LanguageSelect } from "./LanguagePicker";
 import { MessageText } from "./MessageText";
 import { useChat } from "./useChat";
-import { useVoice } from "./useVoice";
+import { speakable, useVoice } from "./useVoice";
+import { textFingerprint } from "@/lib/hash";
+import type { ActivityCard } from "@/lib/types";
 
 // Leaflet touches `window`, so the map only ever renders in the browser.
 const MapView = dynamic(() => import("../map/MapView"), { ssr: false });
 
 const LANG_KEY = "taoleia.lang";
 type Tab = "chat" | "map";
+
+/** CDN-cached audio guide: the fingerprint changes when staff edit the text. */
+function guideUrl(card: ActivityCard): string | undefined {
+  if (!card.audioGuideText) return undefined;
+  const text = speakable(card.audioGuideText).slice(0, 2500);
+  return `/api/tts/guide?id=${card.id}&lang=${card.lang}&v=${textFingerprint(text)}`;
+}
 
 export function TaoleiaApp() {
   const [storedLang, setStoredLang] = useLocalSetting(LANG_KEY);
@@ -42,7 +51,9 @@ export function TaoleiaApp() {
   const pickLanguage = (l: Lang) => {
     setStoredLang(l);
     // The tap is a user gesture, so the browser lets the greeting play aloud.
-    voice.speak(STRINGS[l].welcome, l);
+    // Same greeting for everyone: served from the CDN, paid for once per language.
+    const text = STRINGS[l].welcome;
+    voice.speak(text, l, "reply", false, `/api/tts/welcome?lang=${l}&v=${textFingerprint(speakable(text))}`);
   };
 
   const changeLanguage = (l: Lang) => {
@@ -157,7 +168,9 @@ export function TaoleiaApp() {
                     guidePlaying={voice.activeKey === key}
                     guideLoading={voice.loadingKey === key}
                     onToggleGuide={() =>
-                      voice.activeKey === key ? voice.stop() : voice.speak(m.card.audioGuideText ?? "", m.card.lang, key, true)
+                      voice.activeKey === key
+                        ? voice.stop()
+                        : voice.speak(m.card.audioGuideText ?? "", m.card.lang, key, true, guideUrl(m.card))
                     }
                   />
                 );
