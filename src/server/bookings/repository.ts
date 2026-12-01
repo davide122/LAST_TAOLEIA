@@ -26,7 +26,7 @@ const columns = `b.id, a.name AS activity_name, b.status, b.visitor_name, b.visi
   b.booking_date::text, to_char(b.booking_time, 'HH24:MI') AS booking_time, b.party_size,
   b.notes, b.language, b.created_at::text, b.decided_at::text, b.consent_at::text`;
 
-const reservable = "a.attributes @> '{\"reservable\":true}'::jsonb";
+const reservable = "a.published AND a.attributes @> '{\"reservable\":true}'::jsonb";
 
 export function getReservableActivity(activityId: number, lang: Lang) {
   return queryOne<{ id: number; name: string }>(

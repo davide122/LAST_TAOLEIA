@@ -20,7 +20,7 @@ export async function setPartnerLabels(show: boolean) {
 // The disclosure switch affects visibility. Sponsorship ranking has its own rules.
 export const PARTNER_LABEL_SQL = `COALESCE((SELECT value <> 'false'::jsonb FROM app_settings WHERE key = $3), true)
   AND EXISTS (
-    SELECT 1 FROM activity_payments p
+    SELECT 1 FROM verified_activity_payments p
      WHERE p.activity_id = a.id AND p.currency = 'EUR' AND $2::date BETWEEN p.period_start AND p.period_end
   )`;
 

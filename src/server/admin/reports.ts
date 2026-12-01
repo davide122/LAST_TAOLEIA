@@ -96,7 +96,7 @@ export async function getActivityReport(id: number, { from, to }: ReportPeriod) 
        ORDER BY opens DESC, min(question) LIMIT 8
      ), payments AS (
        SELECT id, paid_at::text, amount_cents, currency, period_start::text, period_end::text
-         FROM activity_payments WHERE activity_id = $1 AND paid_at BETWEEN $2::date AND $3::date
+         FROM verified_activity_payments WHERE activity_id = $1 AND paid_at BETWEEN $2::date AND $3::date
      )
      SELECT a.name, COALESCE((SELECT SUM(n)::int FROM opens), 0) AS opens,
             COALESCE((SELECT jsonb_agg(to_jsonb(questions) ORDER BY opens DESC, question) FROM questions), '[]') AS questions,
@@ -122,7 +122,7 @@ export async function listPartners(today = dateInRome()) {
               SUM(amount_cents::numeric * (LEAST(period_end, $1::date) - GREATEST(period_start, $2::date) + 1)
                   / (period_end - period_start + 1))
                   FILTER (WHERE currency = 'EUR' AND period_start <= $1::date AND period_end >= $2::date) AS attributable
-         FROM activity_payments GROUP BY activity_id
+         FROM verified_activity_payments GROUP BY activity_id
      ), opens AS (
        SELECT card->>'id' AS activity_id, count(*)::int AS n
          FROM conversation_messages m

@@ -1,17 +1,30 @@
 import "server-only";
 import { z } from "zod";
 import { query, transaction, type Tx } from "../db";
+import type { AuditEntry } from "./review";
 import type { AdminSession } from "../auth/session";
 
 export function auditedTransaction<T>(actor: (AdminSession & { role?: "admin" | "editor" }) | undefined, fn: (tx: Tx) => Promise<T>) {
   return transaction(async (tx) => {
     if (actor) await tx.query(
       `SELECT set_config('taoleia.actor_id', $1, true), set_config('taoleia.actor_email', $2, true),
-              set_config('taoleia.actor_role', COALESCE($3, (SELECT role FROM users WHERE id = $1::text::int), 'admin'), true)`,
+              set_config('taoleia.actor_role', COALESCE((SELECT role FROM users WHERE id = $1::text::int), $3, 'admin'), true)`,
       [String(actor.userId), actor.email, actor.role ?? null],
     );
     return fn(tx);
   });
+}
+
+// A collection is one editorial field even when saving it replaces several rows.
+export async function auditCollection(
+  tx: Tx, entity: "activity" | "itinerary", id: number, field: "images" | "stops", before: unknown, after: unknown,
+) {
+  await tx.query(
+    `SELECT write_admin_change('update', $1, $2, $3, $1, NULL,
+              jsonb_build_object($4::text, jsonb_build_object('before', $5::jsonb, 'after', $6::jsonb)))
+      WHERE $5::jsonb IS DISTINCT FROM $6::jsonb`,
+    [entity, id, field === "images" ? "Immagini attività" : "Tappe itinerario", field, JSON.stringify(before), JSON.stringify(after)],
+  );
 }
 
 export const AuditFilters = z.object({
@@ -21,16 +34,16 @@ export const AuditFilters = z.object({
   before: z.string().regex(/^\d{1,18}$/).catch(""),
 });
 
-export async function listAudit(filters: z.infer<typeof AuditFilters>) {
-  return query<{
-    id: string; actor_email: string; entity: string; entity_id: number; action: string; summary: string; created_at: string;
-  }>(
-    `SELECT id::text, actor_email, entity, entity_id, action, summary, created_at::text
-       FROM admin_audit_log
-      WHERE ($1::text IS NULL OR entity = $1) AND ($2::text IS NULL OR action = $2)
-        AND ($3 = '' OR lower(actor_email) = lower($3))
-        AND ($4::bigint IS NULL OR id < $4)
-      ORDER BY admin_audit_log.id DESC LIMIT 51`,
-    [filters.entity ?? null, filters.action ?? null, filters.who, filters.before || null],
+export async function listAudit(filters: z.infer<typeof AuditFilters>, includeDetails = false) {
+  return query<AuditEntry & { actor_email: string; reviewed_at: string | null; review_decision: "approve" | "undo" | null }>(
+    `SELECT l.id::text, l.actor_email, COALESCE(l.actor_name, NULLIF(u.name, ''), l.actor_email) AS actor_name,
+            l.actor_role, l.entity, l.entity_id, l.action, l.summary, l.created_at::text, l.source_table, l.subject_key,
+            CASE WHEN $5 THEN l.changes END AS changes, l.reviewed_at::text, l.review_decision
+       FROM admin_audit_log l LEFT JOIN users u ON u.id = l.actor_id
+      WHERE ($1::text IS NULL OR l.entity = $1) AND ($2::text IS NULL OR l.action = $2)
+        AND ($3 = '' OR lower(l.actor_email) = lower($3))
+        AND ($4::bigint IS NULL OR l.id < $4)
+      ORDER BY l.id DESC LIMIT 51`,
+    [filters.entity ?? null, filters.action ?? null, filters.who, filters.before || null, includeDetails],
   );
 }

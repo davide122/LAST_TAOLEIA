@@ -3,9 +3,35 @@ BEGIN;
 ALTER TABLE activities ADD COLUMN IF NOT EXISTS published BOOLEAN NOT NULL DEFAULT true;
 ALTER TABLE activity_payments ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ;
 ALTER TABLE activity_payments ADD COLUMN IF NOT EXISTS verified_by INTEGER REFERENCES users(id) ON DELETE SET NULL;
--- The constant default grandfathers existing receipts without a data update.
--- New backoffice writes explicitly require verification, even if the recorder later changes role.
+-- Existing rows retain the constant false value without an UPDATE or table rewrite.
+-- The new default applies only to later inserts.
 ALTER TABLE activity_payments ADD COLUMN IF NOT EXISTS verification_required BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE activity_payments ALTER COLUMN verification_required SET DEFAULT true;
+
+CREATE OR REPLACE FUNCTION initialize_payment_verification() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  NEW.verification_required := true;
+  IF NEW.created_by IS NULL OR EXISTS (SELECT 1 FROM users WHERE id = NEW.created_by AND role = 'admin') THEN
+    NEW.verified_at := now();
+    NEW.verified_by := NEW.created_by;
+  ELSE
+    NEW.verified_at := NULL;
+    NEW.verified_by := NULL;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'initialize_payment_verification'
+                  AND tgrelid = 'activity_payments'::regclass) THEN
+    CREATE TRIGGER initialize_payment_verification BEFORE INSERT ON activity_payments
+      FOR EACH ROW EXECUTE FUNCTION initialize_payment_verification();
+  END IF;
+END;
+$$;
+
 CREATE OR REPLACE VIEW verified_activity_payments AS
   SELECT * FROM activity_payments WHERE verified_at IS NOT NULL OR NOT verification_required;
 
@@ -14,6 +40,7 @@ ALTER TABLE admin_audit_log ADD COLUMN IF NOT EXISTS actor_role TEXT CHECK (acto
 ALTER TABLE admin_audit_log ADD COLUMN IF NOT EXISTS actor_name TEXT;
 ALTER TABLE admin_audit_log ADD COLUMN IF NOT EXISTS reviewed_at TIMESTAMPTZ;
 ALTER TABLE admin_audit_log ADD COLUMN IF NOT EXISTS reviewed_by INTEGER;
+ALTER TABLE admin_audit_log ADD COLUMN IF NOT EXISTS review_decision TEXT CHECK (review_decision IN ('approve', 'undo'));
 ALTER TABLE admin_audit_log ADD COLUMN IF NOT EXISTS source_table TEXT;
 ALTER TABLE admin_audit_log ADD COLUMN IF NOT EXISTS subject_key TEXT;
 
@@ -21,9 +48,18 @@ CREATE INDEX IF NOT EXISTS idx_admin_audit_pending ON admin_audit_log(id DESC)
   WHERE actor_role = 'editor' AND reviewed_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_admin_audit_subject ON admin_audit_log(entity, entity_id, id DESC);
 
-CREATE OR REPLACE FUNCTION audit_safe_row(data JSONB) RETURNS JSONB LANGUAGE sql IMMUTABLE AS $$
-  SELECT COALESCE(jsonb_object_agg(key, value), '{}') FROM jsonb_each(data)
-   WHERE key !~* '(password|token|secret)' AND key <> 'updated_at';
+CREATE OR REPLACE FUNCTION audit_safe_row(data JSONB) RETURNS JSONB LANGUAGE plpgsql IMMUTABLE AS $$
+BEGIN
+  CASE jsonb_typeof(data)
+    WHEN 'object' THEN
+      RETURN (SELECT COALESCE(jsonb_object_agg(key, audit_safe_row(value)), '{}') FROM jsonb_each(data)
+               WHERE key !~* '(password|token|secret)' AND key <> 'updated_at');
+    WHEN 'array' THEN
+      RETURN (SELECT COALESCE(jsonb_agg(audit_safe_row(value) ORDER BY ordinal), '[]')
+                FROM jsonb_array_elements(data) WITH ORDINALITY AS item(value, ordinal));
+    ELSE RETURN data;
+  END CASE;
+END;
 $$;
 
 CREATE OR REPLACE FUNCTION write_admin_change(

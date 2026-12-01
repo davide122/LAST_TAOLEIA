@@ -64,7 +64,7 @@ export type ActivityCandidate = ActivityRow;
 export async function findByExactName(lang: Lang, name: string): Promise<ActivityRow[]> {
   return query<ActivityRow>(
     `${SELECT_LOCALIZED}
-     WHERE lower(COALESCE(NULLIF(t.name, ''), a.name)) = lower($2) OR lower(a.name) = lower($2)`,
+     WHERE a.published AND (lower(COALESCE(NULLIF(t.name, ''), a.name)) = lower($2) OR lower(a.name) = lower($2))`,
     [lang, name],
   );
 }
@@ -80,7 +80,7 @@ export async function findByCategory(lang: Lang, category: string): Promise<Acti
   if (!stem) return [];
   return query<ActivityRow>(
     `${SELECT_LOCALIZED}
-     WHERE EXISTS (
+     WHERE a.published AND EXISTS (
        SELECT 1 FROM regexp_split_to_table(lower(COALESCE(a.category, '')), '\\s*[,;/|–-]\\s*') AS part
         WHERE part = lower($2) OR part LIKE $3
      )`,
@@ -103,27 +103,28 @@ export async function findByPatterns(lang: Lang, patterns: string[]): Promise<Ac
   if (patterns.length === 0) return [];
   return query<ActivityRow>(
     `${SELECT_LOCALIZED}
-     WHERE COALESCE(NULLIF(t.name, ''), a.name) ILIKE ANY($2)
+     WHERE a.published AND (COALESCE(NULLIF(t.name, ''), a.name) ILIKE ANY($2)
         OR a.name ILIKE ANY($2)
         OR COALESCE(NULLIF(t.description, ''), a.description) ILIKE ANY($2)
         OR COALESCE(a.category, '')    ILIKE ANY($2)
         OR COALESCE(a.offers, '')      ILIKE ANY($2)
         OR COALESCE(a.specialties, '') ILIKE ANY($2)
-        OR COALESCE(a.proposals, '')   ILIKE ANY($2)`,
+        OR COALESCE(a.proposals, '')   ILIKE ANY($2))`,
     [lang, patterns],
   );
 }
 
-export async function toCard(row: ActivityRow, lang: Lang): Promise<ActivityCard> {
+export async function toCard(row: ActivityRow, lang: Lang): Promise<ActivityCard | null> {
   const [details] = await query<{ images: ActivityCard["images"]; partner: boolean }>(
     `SELECT COALESCE((
        SELECT jsonb_agg(jsonb_build_object('url', i.image_url, 'alt', i.description) ORDER BY i.is_main DESC NULLS LAST, i.id)
          FROM (SELECT id, image_url, description, is_main FROM activity_images WHERE activity_id = $1
                 ORDER BY is_main DESC NULLS LAST, id LIMIT 12) i
      ), '[]') AS images, (${PARTNER_LABEL_SQL}) AS partner
-       FROM activities a WHERE a.id = $1`,
+       FROM activities a WHERE a.id = $1 AND a.published`,
     [row.id, dateInRome(), partnerDisclosureKey],
   );
+  if (!details) return null;
   const kind = PlaceKindSchema.safeParse(row.kind).data ?? null;
   return {
     id: row.id,
@@ -143,18 +144,10 @@ export async function toCard(row: ActivityRow, lang: Lang): Promise<ActivityCard
     offers: usesStandardField(kind, "offers") ? row.offers : null,
     specialties: usesStandardField(kind, "specialties") ? row.specialties : null,
     audioGuideText: row.audio_guide_text,
-    images: (details?.images ?? []).map((image) => ({ ...image, url: imageUrl(image.url, { w: 800, h: 450 }) })),
-    ...(details?.partner ? { partner: true } : {}),
+    images: (details.images ?? []).map((image) => ({ ...image, url: imageUrl(image.url, { w: 800, h: 450 }) })),
+    ...(details.partner ? { partner: true } : {}),
     lang,
   };
-}
-
-export async function getPartnerFlag(id: number) {
-  const [result] = await query<{ partner: boolean }>(
-    `SELECT (${PARTNER_LABEL_SQL}) AS partner FROM activities a WHERE a.id = $1`,
-    [id, dateInRome(), partnerDisclosureKey],
-  );
-  return result?.partner === true;
 }
 
 function normalizeWebsite(url: string | null): string | null {
@@ -175,7 +168,7 @@ async function mapActivities(lang: Lang) {
             (${PARTNER_LABEL_SQL}) AS sponsored
        FROM activities a
        LEFT JOIN activity_translations t ON t.activity_id = a.id AND t.language_code = $1
-      WHERE (a.latitude IS NOT NULL AND a.longitude IS NOT NULL) OR NULLIF(a.google_maps_url, '') IS NOT NULL
+      WHERE a.published AND ((a.latitude IS NOT NULL AND a.longitude IS NOT NULL) OR NULLIF(a.google_maps_url, '') IS NOT NULL)
       ORDER BY name, a.id`,
     [lang, dateInRome(), partnerDisclosureKey],
   );
@@ -214,7 +207,7 @@ export async function getPublicMap(lang: Lang) {
 }
 
 export async function getActivityCardById(id: number, lang: Lang): Promise<ActivityCard | null> {
-  const rows = await query<ActivityRow>(`${SELECT_LOCALIZED} WHERE a.id = $2`, [lang, id]);
+  const rows = await query<ActivityRow>(`${SELECT_LOCALIZED} WHERE a.id = $2 AND a.published`, [lang, id]);
   return rows[0] ? toCard(rows[0], lang) : null;
 }
 
@@ -231,7 +224,7 @@ export async function findCategoryMatch(
          FROM category_translations
         WHERE language_code = $1 AND lower(translated_name) = $2
        UNION ALL
-       SELECT DISTINCT category, 100 FROM activities WHERE lower(category) = $2
+       SELECT DISTINCT category, 100 FROM activities WHERE published AND lower(category) = $2
        UNION ALL
        SELECT category, 95 FROM keywords WHERE lower(keyword) = $2
        UNION ALL
