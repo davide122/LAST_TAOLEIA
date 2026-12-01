@@ -156,6 +156,83 @@ export function useVoice() {
     [enabled, stop],
   );
 
+  /**
+   * Speech that starts before the full reply exists: the chat pushes each
+   * sentence as soon as it is complete. Every sentence is synthesized as soon
+   * as it arrives (so the next one is ready when the current one ends) and
+   * they play back to back. Same characters billed as one long request.
+   */
+  const startStream = useCallback(
+    (lang: Lang) => {
+      if (!enabled) return null;
+      stop();
+      const controller = new AbortController();
+      requestRef.current = controller;
+      const pending: Promise<{ audio: string; alignment: Alignment | null } | null>[] = [];
+      let closed = false;
+      let playing = false;
+      let wake: (() => void) | null = null;
+
+      const fetchSpeech = (text: string) =>
+        fetch("/api/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, lang }),
+          signal: controller.signal,
+        })
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null);
+
+      const playOne = (data: { audio: string; alignment: Alignment | null }) =>
+        new Promise<void>((resolve) => {
+          if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+          const url = URL.createObjectURL(base64ToBlob(data.audio, "audio/mpeg"));
+          urlRef.current = url;
+          currentTimeline = data.alignment ? buildTimeline(data.alignment) : null;
+          const audio = getAudio();
+          audio.src = url;
+          audio.onplay = () => setSpeaking(true);
+          audio.onended = audio.onerror = () => resolve();
+          audio.play().catch(() => resolve());
+        });
+
+      const loop = async () => {
+        playing = true;
+        if (audioContext?.state === "suspended") await audioContext.resume().catch(() => {});
+        while (!controller.signal.aborted) {
+          const next = pending.shift();
+          if (!next) {
+            if (closed) break;
+            await new Promise<void>((r) => (wake = r));
+            continue;
+          }
+          const data = await next;
+          if (data && !controller.signal.aborted) await playOne(data);
+        }
+        playing = false;
+        if (!controller.signal.aborted) setSpeaking(false);
+        if (requestRef.current === controller) requestRef.current = null;
+      };
+
+      return {
+        push(sentence: string) {
+          const clean = speakable(sentence);
+          if (!clean || controller.signal.aborted) return;
+          pending.push(fetchSpeech(clean));
+          if (!playing) void loop();
+          wake?.();
+          wake = null;
+        },
+        end() {
+          closed = true;
+          wake?.();
+          wake = null;
+        },
+      };
+    },
+    [enabled, stop],
+  );
+
   const toggle = useCallback(() => {
     if (enabled) stop();
     setStored(enabled ? "off" : "on");
@@ -175,5 +252,5 @@ export function useVoice() {
     };
   }, []);
 
-  return { enabled, speaking, loadingKey, activeKey, speak, stop, toggle };
+  return { enabled, speaking, loadingKey, activeKey, speak, startStream, stop, toggle };
 }

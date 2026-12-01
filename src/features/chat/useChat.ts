@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { STRINGS, type Lang } from "@/lib/i18n";
 import type { ActivityCard, ChatEvent } from "@/lib/types";
+import { takeSentences } from "./sentences";
 
 export type ChatMessage =
   | { id: string; role: "user"; text: string }
@@ -31,7 +32,8 @@ const newId = () => Math.random().toString(36).slice(2, 10);
 export function useChat(opts: {
   lang: Lang;
   onLanguage: (lang: Lang) => void;
-  onAssistantDone: (text: string, lang: Lang) => void;
+  /** Called once per reply, before the first sentence; returns the sink sentences are spoken into. */
+  onSpeechStart: (lang: Lang) => { push: (sentence: string) => void; end: () => void } | null;
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [busy, setBusy] = useState(false);
@@ -65,6 +67,17 @@ export function useChat(opts: {
 
     let full = "";
     let failed: ChatEvent | null = null;
+    // Speak sentence by sentence while the reply is still streaming.
+    let spoken = 0;
+    let speech: { push: (s: string) => void; end: () => void } | null | undefined;
+    const speakReady = (final: boolean) => {
+      const pending = full.slice(spoken);
+      const { ready, consumed } = final ? { ready: pending.trim(), consumed: pending.length } : takeSentences(pending);
+      if (!ready) return;
+      if (speech === undefined) speech = optsRef.current.onSpeechStart(lang);
+      speech?.push(ready);
+      spoken += consumed;
+    };
     try {
       const session = loadSession();
       const res = await fetch("/api/chat", {
@@ -91,6 +104,7 @@ export function useChat(opts: {
             case "delta":
               full += event.text;
               update(() => ({ text: full }));
+              speakReady(false);
               break;
             case "card": {
               // Cards go right after the assistant bubble that opened them.
@@ -140,7 +154,8 @@ export function useChat(opts: {
       return;
     }
     update(() => ({ pending: false }));
-    if (full) optsRef.current.onAssistantDone(full, lang);
+    speakReady(true);
+    speech?.end();
   }, []);
 
   const reset = useCallback(() => {

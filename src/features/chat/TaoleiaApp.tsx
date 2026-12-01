@@ -41,7 +41,7 @@ export function TaoleiaApp() {
   const chat = useChat({
     lang,
     onLanguage: (l) => setStoredLang(l),
-    onAssistantDone: (text, l) => voice.speak(text, l),
+    onSpeechStart: (l) => voice.startStream(l),
   });
 
   useEffect(() => {

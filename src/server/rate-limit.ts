@@ -17,7 +17,7 @@ export type RateLimitRule = { limit: number; windowMs: number };
 
 export const RULES = {
   chat: { limit: 20, windowMs: 60_000 },
-  tts: { limit: 30, windowMs: 60_000 },
+  tts: { limit: 60, windowMs: 60_000 }, // replies are spoken sentence by sentence
   login: { limit: 5, windowMs: 15 * 60_000 },
 } satisfies Record<string, RateLimitRule>;
 
