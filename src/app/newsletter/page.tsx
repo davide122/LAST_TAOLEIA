@@ -37,7 +37,10 @@ export default async function NewsletterPage({ searchParams }: PageProps<"/newsl
             <div className="mt-6">
               <NewsletterForm lang={lang} />
             </div>
-            <p className="mt-4 text-xs text-lagoon-700/70">{t.privacy}</p>
+            <p className="mt-4 text-xs text-lagoon-700/70">
+              {t.privacy}{" "}
+              <a href="/privacy" className="underline">Privacy</a>
+            </p>
           </>
         )}
         <Link href="/" className="mt-6 inline-block text-sm font-medium text-terracotta-600 hover:underline">

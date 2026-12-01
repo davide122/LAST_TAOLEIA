@@ -84,7 +84,10 @@ export function LeadForm() {
       <input name="website" tabIndex={-1} autoComplete="off" aria-hidden className="hidden" />
       <label className="flex items-start gap-3 text-sm sm:col-span-2">
         <input name="consent" type="checkbox" required className="mt-1 size-4" />
-        <span>Acconsento a essere ricontattato da Taoleia per questa richiesta. I dati non saranno usati per altri scopi.</span>
+        <span>
+          Acconsento a essere ricontattato da Taoleia per questa richiesta. I dati non saranno usati per altri scopi.{" "}
+          <a href="/privacy" className="text-terracotta-600 underline">Informativa privacy</a>
+        </span>
       </label>
       <div className="sm:col-span-2">
         <button

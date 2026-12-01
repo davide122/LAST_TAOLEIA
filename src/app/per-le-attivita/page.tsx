@@ -192,7 +192,9 @@ export default async function ForBusinesses() {
 
       <footer className="border-t border-lagoon-900/10 py-8 text-center text-sm text-lagoon-700/70">
         Taoleia · That&apos;s Taormina · <Link href="/" className="hover:underline">Prova Taoleia</Link> ·{" "}
-        <Link href="/come-funziona" className="hover:underline">Come sceglie Taoleia</Link>
+        <Link href="/come-funziona" className="hover:underline">Come sceglie Taoleia</Link> ·{" "}
+        <Link href="/termini-partner" className="hover:underline">Condizioni per i partner</Link> ·{" "}
+        <Link href="/privacy" className="hover:underline">Privacy</Link>
       </footer>
     </main>
   );

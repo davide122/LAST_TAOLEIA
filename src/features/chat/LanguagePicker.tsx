@@ -30,6 +30,13 @@ export function LanguageGate({ onPick }: { onPick: (lang: Lang) => void }) {
             </li>
           ))}
         </ul>
+        <p className="mt-8 text-xs text-sand-100/50">
+          <a href="/privacy" className="hover:text-sand-50 hover:underline">Privacy</a>
+          {" · "}
+          <a href="/cookie" className="hover:text-sand-50 hover:underline">Cookie</a>
+          {" · "}
+          <a href="/come-funziona" className="hover:text-sand-50 hover:underline">Come sceglie Taoleia</a>
+        </p>
       </div>
     </div>
   );
