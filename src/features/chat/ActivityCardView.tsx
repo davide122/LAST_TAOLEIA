@@ -28,7 +28,7 @@ export function ActivityCardView(props: Props) {
         <button type="button" onClick={() => setOpen(true)} className="group relative block aspect-[16/10] w-full overflow-hidden bg-lagoon-800 text-left">
           {cover ? (
             // eslint-disable-next-line @next/next/no-img-element -- partner images live on many domains
-            <img src={cover.url} alt={cover.alt ?? card.name} className="size-full object-cover transition duration-700 group-hover:scale-105" />
+            <img src={cover.url} alt={cover.alt ?? card.name} className="absolute inset-0 size-full object-cover transition duration-700 group-hover:scale-105" />
           ) : (
             <span className="absolute inset-0 bg-gradient-to-br from-lagoon-700 to-lagoon-950" />
           )}
