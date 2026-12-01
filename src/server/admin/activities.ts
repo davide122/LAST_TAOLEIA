@@ -4,8 +4,10 @@ import { LANGUAGES, type Lang } from "@/lib/i18n";
 import { query, queryOne, transaction } from "../db";
 import { translateFields } from "../ai/translate";
 import { resolveCoordinates } from "../activities/geo";
+import { dateInRome } from "../sponsorship/dates";
+import { EXPIRY_WINDOW_DAYS, SPONSORSHIP_DATES_SQL, type SponsorshipDates, type SponsorshipFilter } from "./sponsorship";
 
-export type ActivityListItem = {
+export type ActivityListItem = SponsorshipDates & {
   id: number;
   name: string;
   category: string | null;
@@ -16,8 +18,8 @@ export type ActivityListItem = {
   translations: string[];
 };
 
-export async function listActivities(opts: { q?: string; category?: string }): Promise<ActivityListItem[]> {
-  const params: unknown[] = [];
+export async function listActivities(opts: { q?: string; category?: string; sponsorship?: SponsorshipFilter }): Promise<ActivityListItem[]> {
+  const params: unknown[] = [dateInRome()];
   const where: string[] = [];
   if (opts.q?.trim()) {
     params.push(`%${opts.q.trim()}%`);
@@ -27,12 +29,20 @@ export async function listActivities(opts: { q?: string; category?: string }): P
     params.push(opts.category.trim());
     where.push(`a.category = $${params.length}`);
   }
+  if (opts.sponsorship === "active") where.push("s.active_until IS NOT NULL");
+  if (opts.sponsorship === "expiring") {
+    params.push(EXPIRY_WINDOW_DAYS);
+    where.push(`s.active_until <= $1::date + $${params.length}::int`);
+  }
+  if (opts.sponsorship === "expired") where.push("s.active_until IS NULL AND s.expired_on IS NOT NULL");
   return query<ActivityListItem>(
-    `SELECT a.id, a.name, a.category, a.address, a.updated_at::text,
+    `WITH sponsorship AS (${SPONSORSHIP_DATES_SQL})
+     SELECT a.id, a.name, a.category, a.address, a.updated_at::text, s.active_until::text, s.expired_on::text,
             (SELECT image_url FROM activity_images i WHERE i.activity_id = a.id ORDER BY is_main DESC NULLS LAST, id LIMIT 1) AS image,
             (a.latitude IS NOT NULL) AS has_coordinates,
             COALESCE((SELECT array_agg(t.language_code ORDER BY t.language_code) FROM activity_translations t WHERE t.activity_id = a.id), '{}') AS translations
        FROM activities a
+       LEFT JOIN sponsorship s ON s.activity_id = a.id
       ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
       ORDER BY a.name`,
     params,

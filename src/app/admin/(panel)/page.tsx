@@ -8,16 +8,21 @@ import {
   topTerms,
   unansweredHints,
 } from "@/server/admin/insights";
-import { EmptyState, formatDate, PageHeader, Panel } from "@/features/admin/ui";
+import { EmptyState, formatCalendarDate, formatDate, formatMoney, PageHeader, Panel } from "@/features/admin/ui";
+import { getSponsorshipOverview } from "@/server/admin/sponsorship";
+import { requireAdminPage } from "@/server/auth/guard";
+import { dateInRome } from "@/server/sponsorship/dates";
 
 export default async function Overview() {
-  const [overview, perDay, langs, cards, terms, gaps] = await Promise.all([
+  await requireAdminPage();
+  const [overview, perDay, langs, cards, terms, gaps, sponsorship] = await Promise.all([
     getOverview(),
     conversationsPerDay(30),
     languagesSplit(),
     topCards(8),
     topTerms(24),
     unansweredHints(8),
+    getSponsorshipOverview(dateInRome()),
   ]);
 
   const max = Math.max(1, ...perDay.map((d) => d.count));
@@ -36,6 +41,38 @@ export default async function Overview() {
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
+        <Panel title="Sponsorizzazioni" className="lg:col-span-2">
+          <dl className="grid gap-5 sm:grid-cols-3">
+            <div>
+              <dt className="text-sm text-lagoon-700/70">Incassi del mese</dt>
+              <dd className="mt-1 font-display text-2xl tabular-nums">{formatMoney(sponsorship.monthCents)}</dd>
+            </div>
+            <div>
+              <dt className="text-sm text-lagoon-700/70">Incassi dell’anno</dt>
+              <dd className="mt-1 font-display text-2xl tabular-nums">{formatMoney(sponsorship.yearCents)}</dd>
+            </div>
+            <div>
+              <dt className="text-sm text-lagoon-700/70">Sponsor attivi</dt>
+              <dd className="mt-1 font-display text-2xl tabular-nums">{sponsorship.activeCount.toLocaleString("it-IT")}</dd>
+            </div>
+          </dl>
+        </Panel>
+
+        <Panel title="In scadenza nei prossimi 30 giorni">
+          {sponsorship.expiring.length === 0 ? (
+            <p className="text-sm text-lagoon-700/70">Nessuna sponsorizzazione in scadenza.</p>
+          ) : (
+            <ul className="space-y-2 text-sm">
+              {sponsorship.expiring.map((activity) => (
+                <li key={activity.id} className="flex items-start justify-between gap-3">
+                  <Link href={`/admin/activities/${activity.id}#sponsorizzazione`} className="hover:underline">{activity.name}</Link>
+                  <span className="shrink-0 text-lagoon-700/70">{formatCalendarDate(activity.active_until)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
         <Panel title="Conversazioni al giorno" className="lg:col-span-2">
           {perDay.length === 0 ? (
             <EmptyState title="Nessun dato ancora" />

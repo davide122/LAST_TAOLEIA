@@ -40,12 +40,101 @@ run("activity search", () => {
   it("treats a bare category as too general, in any language", async () => {
     const { searchActivity } = await import("./activities/search");
     expect((await searchActivity("spiagge", "it")).status).toBe("too_general");
-    expect((await searchActivity("beaches", "en")).status).toBe("too_general");
+    expect(await searchActivity("beaches", "en")).toMatchObject({
+      status: "too_general",
+      options: [{ id: 2, name: "Isola Bella", category: "Spiagge", short_hint: expect.any(String) }],
+    });
   });
 
   it("does not invent matches", async () => {
     const { searchActivity } = await import("./activities/search");
     expect((await searchActivity("pizzeria su marte", "it")).status).toBe("not_found");
+  });
+
+  it("prioritizes exact names, and ranks equally relevant choices by sponsorship", async () => {
+    const { query } = await import("./db");
+    const { searchActivity, suggestPlaces } = await import("./activities/search");
+    const { dateInRome } = await import("./sponsorship/dates");
+    const today = dateInRome();
+    const rows = await query<{ id: number }>(
+      `INSERT INTO activities (name, email, category) VALUES
+         ($1, '', 'Degustazioni'), ($2, '', 'Degustazioni'), ($3, '', 'Degustazioni'), ($4, '', 'Degustazioni')
+       RETURNING id`,
+      ["Ginestra", "Ginestra Blu", "Ginestra Oro", "Ginestra Rossa"],
+    );
+    const [exact, sponsored, similar] = rows.map((row) => row.id);
+    try {
+      await query(
+        `INSERT INTO activity_payments (activity_id, amount_cents, paid_at, period_start, period_end)
+         VALUES ($1, 30000, $3::date, $3::date - 2, $3::date + 27),
+                ($2, 29000, $3::date, $3::date - 2, $3::date + 27)`,
+        [sponsored, similar, today],
+      );
+      expect(await searchActivity("Ginestra", "it")).toMatchObject({ status: "found", card: { id: exact } });
+      expect(await searchActivity("Ginestr", "it")).toMatchObject({
+        status: "ambiguous",
+        options: [{ id: sponsored }, { id: similar }, { id: exact }],
+      });
+
+      const firstIds = new Set<number>();
+      const day = new Date(today);
+      for (let i = 0; i < 2; i++) {
+        const options = await suggestPlaces("degustazioni", 4, "it", day.toISOString().slice(0, 10));
+        expect(options).toHaveLength(3);
+        expect(options.slice(0, 2).map((option) => option.id).sort()).toEqual([sponsored, similar].sort());
+        firstIds.add(options[0]!.id);
+        day.setUTCDate(day.getUTCDate() + 1);
+      }
+      expect(firstIds).toEqual(new Set([sponsored, similar]));
+    } finally {
+      await query("DELETE FROM activities WHERE id = ANY($1::int[])", [rows.map((row) => row.id)]);
+    }
+  });
+});
+
+run("sponsorship administration", () => {
+  it("records the author and amount, scopes deletion, and reports sponsorship dates and revenue", async () => {
+    const { listActivities } = await import("./admin/activities");
+    const { addActivityPayment, deleteActivityPayment, getActivitySponsorship, getSponsorshipOverview, PaymentInput } = await import("./admin/sponsorship");
+    const { getSponsorshipWeights } = await import("./sponsorship/repository");
+    const { dateInRome } = await import("./sponsorship/dates");
+    const today = dateInRome();
+    const raw = { amount: "12,34", paid_at: today, period_start: today, period_end: today, plan: " base ", notes: "Acconto" };
+    const input = PaymentInput.parse(raw);
+    expect(input.amount).toBe(1234);
+    expect(PaymentInput.safeParse({ ...raw, amount: "12,345" }).success).toBe(false);
+    expect(PaymentInput.safeParse({ ...raw, period_end: "2000-01-01" }).success).toBe(false);
+    expect(PaymentInput.safeParse({ ...raw, paid_at: "2025-02-29" }).success).toBe(false);
+
+    const before = await getSponsorshipOverview(today);
+    expect(before).toMatchObject({ monthCents: 105000, activeCount: 2, expiring: [{ id: 2 }] });
+    expect((await listActivities({ sponsorship: "active" })).map((row) => row.id)).toEqual([2, 3]);
+    expect((await listActivities({ sponsorship: "expiring" })).map((row) => row.id)).toEqual([2]);
+    expect((await listActivities({ sponsorship: "expired" })).map((row) => row.id)).toEqual([4]);
+
+    await addActivityPayment(1, 1, input);
+    const after = await getActivitySponsorship(1, today);
+    const record = after.payments.find((payment) => payment.amount_cents === input.amount)!;
+    try {
+      expect(record).toMatchObject({ amount_cents: 1234, plan: "base", notes: "Acconto", recorded_by: "Admin" });
+      expect(after.dates.active_until).toBe(today);
+      const weights = await getSponsorshipWeights([1, 2, 3, 4], today);
+      expect(weights.get(1)).toBe(after.weight);
+      expect(weights.get(2)).toBeGreaterThan(0);
+      expect(weights.get(4)).toBe(0);
+      expect(await getSponsorshipOverview(today)).toMatchObject({
+        monthCents: before.monthCents + 1234,
+        yearCents: before.yearCents + 1234,
+        activeCount: 3,
+        expiring: [{ id: 1 }, { id: 2 }],
+      });
+      await deleteActivityPayment(2, record.id);
+      expect((await getActivitySponsorship(1, today)).payments).toContainEqual(record);
+    } finally {
+      await deleteActivityPayment(1, record.id);
+    }
+    expect(await getSponsorshipOverview(today)).toEqual(before);
+    expect((await getSponsorshipWeights([1], today)).get(1)).toBe(0);
   });
 });
 
