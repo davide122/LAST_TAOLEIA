@@ -133,3 +133,12 @@ Taoleia speaks with lips that follow the words, with no paid avatar service:
 3. `src/features/chat/Avatar.tsx` draws her rest pose on a canvas and, at every frame, lays over it the mouth for the current instant of the audio. The mouths are real crops from her own video, aligned to the rest pose and feathered at the edges. She also blinks every few seconds.
 
 The images are `public/taoleia-rest.webp` and `public/taoleia-visemes.webp` (20 KB). To rebuild them from a new video, run `node scripts/build-avatar.mjs video.mp4`; the script explains how to pick the frames.
+
+## Updating the production database
+
+```bash
+npm run db:migrate              # dry run: tries every pending migration, then rolls back; changes nothing
+npm run db:migrate -- --apply   # verified backup to ~/LAST_TAOLEIA_backups, then applies for real
+```
+
+Migrations run in name order, each in its own transaction, and are recorded in `schema_migrations`, so each one runs only once. A migration that would change the row count of any table is rolled back. `DATABASE_URL` comes from `.env.local`.
