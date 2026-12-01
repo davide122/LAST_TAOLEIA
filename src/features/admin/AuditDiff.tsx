@@ -11,6 +11,9 @@ const labels: Record<string, string> = {
   plan: "Piano", notes: "Note", verified_at: "Verificato il", verified_by: "Verificato da", keyword: "Parola chiave",
   translated_name: "Nome tradotto", category_name: "Nome categoria", keyword_id: "Parola chiave collegata",
   language_code: "Lingua", created_at: "Data di creazione", created_by: "Autore", role: "Ruolo",
+  starts_at: "Inizio", ends_at: "Fine", venue_name: "Luogo", image_url: "URL immagine", ticket_url: "URL biglietti",
+  price_label: "Prezzo", sponsored: "Sponsorizzato", translations: "Traduzioni", valid_from: "Valida dal", valid_to: "Valida fino al",
+  redemptions: "Utilizzi", max_redemptions: "Utilizzi massimi", code: "Codice", active: "Attiva", slug: "Codice URL",
   cover_image: "Copertina", audience: "Pubblico", days: "Giorni", duration_label: "Durata",
 };
 const internalFields = new Set(["id", "activity_id", "keyword_id", "verification_required", "created_by", "created_at"]);
@@ -18,14 +21,17 @@ const verbs = { create: "Creazione", update: "Modifica", delete: "Eliminazione" 
 
 export function AuditDiff({ entry }: { entry: AuditEntry }) {
   const { action, changes } = entry;
-  const fields = Object.entries(changes ?? {}).filter(([field]) => !internalFields.has(field));
+  const showsLinkedActivity = entry.entity === "event" || entry.entity === "source";
+  const fields = Object.entries(changes ?? {}).filter(([field]) =>
+    !internalFields.has(field) || (field === "activity_id" && showsLinkedActivity),
+  );
   return (
     <details className="min-w-0">
       <summary className="cursor-pointer rounded-lg py-1 text-sm font-medium [overflow-wrap:anywhere]">
         {verbs[action]} · {entry.summary}
         {entry.subject_key && entry.entity !== "category" && ` (${entry.subject_key.toUpperCase()})`}
         {action === "update" && fields.length > 0 && <span className="block text-xs font-normal text-lagoon-700">
-          {fields.map(([field]) => label(field)).join(", ")}
+          {fields.map(([field]) => label(field, entry.entity)).join(", ")}
         </span>}
       </summary>
       {!fields.length ? <p className="mt-2 text-sm text-lagoon-700">Dettaglio dei campi non disponibile.</p> : (
@@ -33,7 +39,7 @@ export function AuditDiff({ entry }: { entry: AuditEntry }) {
           {fields.map(([field, value]) => {
             const diff = value as { before: unknown; after: unknown };
             return <div key={field}>
-              <dt className="mb-1 text-sm font-semibold">{label(field)}</dt>
+              <dt className="mb-1 text-sm font-semibold">{label(field, entry.entity)}</dt>
               <dd className={action === "update" ? "grid gap-2 md:grid-cols-2" : ""}>
                 {action !== "create" && <Value field={field} side="Prima" value={action === "update" ? diff.before : value} />}
                 {action !== "delete" && <Value field={field} side="Dopo" value={action === "update" ? diff.after : value} />}
@@ -46,7 +52,8 @@ export function AuditDiff({ entry }: { entry: AuditEntry }) {
   );
 }
 
-function label(field: string) {
+function label(field: string, entity: string) {
+  if (entity === "source" && field === "kind") return "Tipo di sorgente";
   return labels[field] ?? field.replaceAll("_", " ");
 }
 

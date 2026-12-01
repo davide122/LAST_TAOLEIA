@@ -8,6 +8,7 @@ import { bulkApproveAction, publishArchivedDraftAction, reviewEntryAction } from
 
 const entities: Record<string, string> = {
   activity: "Attività", payment: "Pagamento", itinerary: "Itinerario",
+  event: "Evento", offer: "Offerta", source: "Sorgente QR",
   keyword: "Parola chiave", category: "Categoria", admin: "Account backoffice",
 };
 
@@ -30,7 +31,7 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
     <>
       <PageHeader title="Da controllare" subtitle="Modifiche dello staff in attesa di controllo." actions={bulkIds.length > 1 && (
         <ActionButton action={bulkApproveAction.bind(null, bulkIds)} variant="primary" size="md"
-          confirm={`Approvare le ${bulkIds.length} modifiche di questa pagina? Le nuove attività selezionate saranno pubblicate.`}>
+          confirm={`Approvare le ${bulkIds.length} modifiche di questa pagina? Le nuove attività commerciali saranno pubblicate se l’incasso è già verificato.`}>
           Approva {bulkIds.length} modifiche
         </ActionButton>
       )} />
@@ -40,7 +41,9 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
         {[...groups.values()].map((group) => {
           const first = group[0];
           const title = [entities[first.entity] ?? first.entity, first.subject_name ?? `#${first.entity_id}`].join(" · ");
-          const href = first.activity_id ? `/admin/activities/${first.activity_id}${first.entity === "payment" ? "#sponsorizzazione" : ""}`
+          const href = first.activity_id ? `/admin/activities/${first.activity_id}${first.entity === "payment" ? "#sponsorizzazione" : first.entity === "offer" ? "#offerte-esclusive" : ""}`
+            : first.entity === "event" && first.subject_name ? `/admin/events/${first.entity_id}`
+            : first.entity === "source" && first.subject_name ? `/admin/qr/${first.entity_id}`
             : first.entity === "itinerary" && first.subject_name ? `/admin/itineraries/${first.entity_id}` : null;
           return <Panel key={first.id} title={title} actions={href && <Link href={href} className="shrink-0 text-sm underline">Apri</Link>}>
             <ol className="divide-y divide-lagoon-900/10">

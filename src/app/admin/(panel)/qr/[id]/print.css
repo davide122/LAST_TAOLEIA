@@ -1,0 +1,39 @@
+@page taoleia-qr {
+  size: A6 portrait;
+  margin: 0;
+}
+
+@media print {
+  html:has(.qr-print-view),
+  body:has(.qr-print-view),
+  .admin-shell:has(.qr-print-view),
+  .admin-shell:has(.qr-print-view) main {
+    display: block;
+    margin: 0;
+    padding: 0;
+    min-height: 0;
+    background: white;
+  }
+
+  .admin-shell:has(.qr-print-view) > :not(main),
+  .qr-print-view .qr-controls {
+    display: none !important;
+  }
+
+  .qr-print-view .qr-card {
+    page: taoleia-qr;
+    width: 105mm;
+    max-width: none;
+    min-height: 148mm;
+    box-sizing: border-box;
+    padding: 10mm;
+    border-radius: 0;
+    box-shadow: none;
+    print-color-adjust: exact;
+  }
+
+  .qr-print-view svg {
+    width: 62mm;
+    max-width: none;
+  }
+}
