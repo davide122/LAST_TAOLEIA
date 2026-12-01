@@ -1,6 +1,7 @@
 "use client";
 
 import { confirmAdminNavigation } from "./unsaved";
+import { unstable_rethrow } from "next/navigation";
 import { useEffect } from "react";
 import { useToast } from "./ActionToast";
 import { useFormStatus } from "react-dom";
@@ -47,7 +48,8 @@ export function ActionButton({
           const outcome = await action();
           if (outcome) toast(outcome);
           else if (successMessage) toast({ ok: true, message: successMessage });
-        } catch {
+        } catch (error) {
+          unstable_rethrow(error);
           toast({ ok: false, message: "Operazione non riuscita. Riprova." });
         }
       }}

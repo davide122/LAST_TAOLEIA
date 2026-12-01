@@ -74,6 +74,32 @@ export async function getActivityStats(id: number, today = dateInRome()): Promis
   return result ?? { weeks: [], questions: [] };
 }
 
+export function getMonthlyPartnerMetrics(activityId: number, { from, to }: ReportPeriod) {
+  return queryOne<{
+    opens: number;
+    questions: { question: string; opens: number }[];
+    redeemed: number;
+    bookings: number;
+    confirmed: number;
+  }>(
+    `WITH bounds AS (
+       SELECT $2::date::timestamp AT TIME ZONE 'Europe/Rome' AS first_at,
+              ($3::date + 1)::timestamp AT TIME ZONE 'Europe/Rome' AS end_at
+     ), opens AS (${OPENS_SQL}), questions AS (
+       SELECT left(question, 320) AS question, sum(n)::int AS opens FROM (${WITH_QUESTIONS}) q GROUP BY 1
+     ), new_bookings AS (
+       SELECT count(*)::int AS bookings, count(*) FILTER (WHERE status = 'confirmed')::int AS confirmed
+         FROM bookings, bounds WHERE activity_id = $1 AND created_at >= first_at AND created_at < end_at
+     )
+     SELECT COALESCE((SELECT sum(n)::int FROM opens), 0) AS opens,
+            COALESCE((SELECT jsonb_agg(to_jsonb(questions)) FROM questions), '[]') AS questions,
+            (SELECT count(*)::int FROM offer_redemptions, bounds
+              WHERE activity_id = $1 AND redeemed_at >= first_at AND redeemed_at < end_at) AS redeemed,
+            new_bookings.*
+       FROM new_bookings`, [activityId, from, to],
+  );
+}
+
 type Report = {
   name: string;
   opens: number;

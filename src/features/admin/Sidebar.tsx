@@ -12,17 +12,20 @@ const NAV = [
   { href: "/admin/activities", label: "Attività" },
   { href: "/admin/keywords", label: "Categorie e parole chiave" },
   { href: "/admin/itineraries", label: "Itinerari" },
+  { href: "/admin/events", label: "Agenda eventi" },
+  { href: "/admin/qr", label: "QR code e sorgenti" },
   { href: "/admin/conversations", label: "Conversazioni" },
   { href: "/admin/newsletter", label: "Newsletter" },
   { href: "/admin/bookings", label: "Prenotazioni", admin: true },
   { href: "/admin/partners", label: "Partner", admin: true },
+  { href: "/admin/leads", label: "Richieste attività", admin: true },
   { href: "/admin/review", label: "Da controllare", admin: true },
   { href: "/admin/audit", label: "Registro modifiche", admin: true },
   { href: "/admin/users", label: "Amministratori", admin: true },
   { href: "/admin/settings", label: "Impostazioni", admin: true },
 ];
 
-export function Sidebar({ email, role, reviewCount }: { email: string; role: StaffRole; reviewCount?: number }) {
+export function Sidebar({ email, role, reviewCount, newLeads }: { email: string; role: StaffRole; reviewCount?: number; newLeads?: number }) {
   const nav = NAV.filter((item) => !item.admin || role === "admin");
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -59,7 +62,12 @@ export function Sidebar({ email, role, reviewCount }: { email: string; role: Sta
                 }`}
               >
                 {item.href === "/admin/review" && reviewCount !== undefined
-                  ? <ReviewCount initial={reviewCount} pathname={pathname} /> : item.label}
+                  ? <ReviewCount initial={reviewCount} pathname={pathname} />
+                  : item.href === "/admin/leads" && newLeads !== undefined
+                    ? <span className="flex items-center justify-between gap-2">{item.label}
+                      <Count value={newLeads} label="Nuove richieste" />
+                    </span>
+                    : item.label}
               </Link>
             ))}
           </nav>
@@ -103,6 +111,11 @@ function ReviewCount({ initial, pathname }: { initial: number; pathname: string 
   }, [initial, pathname]);
   const count = live?.baseline === initial ? live.count : initial;
   return <span className="flex items-center justify-between gap-2">Da controllare
-    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold tabular-nums text-amber-900">{count}</span>
+    <Count value={count} label="Modifiche da controllare" />
   </span>;
+}
+
+function Count({ value, label }: { value: number; label: string }) {
+  return <span aria-label={`${label}: ${value}`}
+    className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold tabular-nums text-amber-900">{value}</span>;
 }

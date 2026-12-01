@@ -3,11 +3,13 @@
 import { z } from "zod";
 import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { isCommercialPlace } from "@/lib/place-kinds";
 import { LANGUAGES } from "@/lib/i18n";
-import { CategoryName, EntityId } from "@/server/admin/validation";
+import { CategoryName, EntityId, italianValidation } from "@/server/admin/validation";
 import { requireAdminAction } from "@/server/auth/guard";
 import {
   ActivityInput,
+  ActivityPaymentError,
   autoTranslateActivity,
   backfillCoordinates,
   deleteActivity,
@@ -22,23 +24,36 @@ import { addActivityPayment, deleteActivityPayment, CreationPaymentInput, Paymen
 
 export async function saveActivityAction(id: number | null, _prev: ActionState, form: FormData): Promise<ActionState> {
   const actor = await requireAdminAction();
+  return saveActivityFromForm(actor, id, form);
+}
+
+export async function createActivityFromLeadAction(_prev: ActionState, form: FormData): Promise<ActionState> {
+  const actor = await requireAdminAction("admin");
+  return saveActivityFromForm(actor, null, form, true);
+}
+
+async function saveActivityFromForm(actor: Awaited<ReturnType<typeof requireAdminAction>>, id: number | null, form: FormData, fromLead = false): Promise<ActionState> {
   let payload: unknown;
   try {
     payload = JSON.parse(String(form.get("payload") ?? ""));
   } catch {
     return { ok: false, message: "Dati del modulo non leggibili." };
   }
-  const parsed = ActivityInput.safeParse(payload);
+  const parsed = ActivityInput.safeParse(payload, italianValidation);
   if (!parsed.success) return invalid(parsed.error);
 
-  const payment = form.get("partner_paid") === "on" ? CreationPaymentInput.safeParse(Object.fromEntries(form)) : undefined;
-  if (payment && id !== null) return { ok: false, message: "Il pagamento in questo modulo è previsto solo alla creazione." };
+  if (fromLead && !isCommercialPlace(parsed.data.kind, parsed.data.attributes)) {
+    return { ok: false, fieldErrors: { kind: "Scegli un tipo di attività commerciale." }, message: "Scegli un tipo commerciale per questa richiesta." };
+  }
+
+  const payment = form.has("amount") ? CreationPaymentInput.safeParse(Object.fromEntries(form), italianValidation) : undefined;
   if (payment && !payment.success) return invalid(payment.error);
 
   let savedId: number;
   try {
     savedId = await saveActivity(EntityId.nullable().parse(id), parsed.data, actor, payment?.data);
   } catch (err) {
+    if (err instanceof ActivityPaymentError) return { ok: false, message: err.message };
     if (err instanceof Error && err.message === "invalid_upload") {
       return { ok: false, message: "Non è stato possibile verificare le foto caricate. Controlla formato e dimensioni (massimo 10 MB)." };
     }
@@ -143,9 +158,17 @@ export async function autoTranslateAction(activityId: number, _prev: ActionState
   return { ok: true, message: "Tradotta in inglese, francese, spagnolo e tedesco. Rileggi prima di pubblicare." };
 }
 
-export async function duplicateActivityAction(id: number): Promise<void> {
+export async function duplicateActivityAction(id: number, _prev: ActionState = {}, form?: FormData): Promise<ActionState> {
   const actor = await requireAdminAction();
-  const copy = await duplicateActivity(EntityId.parse(id), actor);
+  const payment = form?.has("amount") ? CreationPaymentInput.safeParse(Object.fromEntries(form), italianValidation) : undefined;
+  if (payment && !payment.success) return invalid(payment.error);
+  let copy: number;
+  try {
+    copy = await duplicateActivity(EntityId.parse(id), actor, payment?.data);
+  } catch (error) {
+    if (error instanceof ActivityPaymentError) return { ok: false, message: error.message };
+    throw error;
+  }
   revalidatePath("/admin/activities");
   redirect(`/admin/activities/${copy}?duplicated=1`);
 }

@@ -32,8 +32,7 @@ export const PaymentInput = z.object({
 });
 export type PaymentInput = z.infer<typeof PaymentInput>;
 export const CreationPaymentInput = PaymentInput
-  .refine((payment) => payment.plan !== null, { path: ["plan"], message: "Inserisci il piano." })
-  .refine((payment) => payment.notes !== null, { path: ["notes"], message: "Inserisci le note." });
+  .refine((payment) => payment.plan !== null, { path: ["plan"], message: "Inserisci il piano." });
 
 export type SponsorshipDates = { active_until: string | null; expired_on: string | null };
 
@@ -46,6 +45,17 @@ export type ActivityPayment = DatedPayment & {
   recorded_by: string | null;
   verified: boolean;
 };
+
+export async function hasVerifiedPayment(activityId: number, activeOn: string | null, tx?: Tx) {
+  const rows = await (tx?.query ?? query)(
+    `SELECT p.id FROM verified_activity_payments p
+      WHERE p.activity_id = $1 AND p.currency = 'EUR' AND p.amount_cents > 0
+        AND ($2::date IS NULL OR $2 BETWEEN p.period_start AND p.period_end)
+      ORDER BY p.id LIMIT 1 ${tx ? "FOR SHARE" : ""}`,
+    [activityId, activeOn],
+  );
+  return rows.length > 0;
+}
 
 /** One row per activity, with $1 bound to the current date in Taormina. */
 export const SPONSORSHIP_DATES_SQL = `

@@ -14,14 +14,18 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/admin
     if (filters.sort === "sponsorship") filters.sort = "name";
   }
   const [{ items, total, pageSize }, categories] = await Promise.all([listActivities(filters, showSponsorship), listCategories()]);
-  const { q, category, sponsorship, sort, page, completeness, publication } = filters;
+  const { q, category, sponsorship, sort, page, completeness, publication, classification } = filters;
   const pages = Math.max(1, Math.ceil(total / pageSize));
-  const href = (target: number) => `/admin/activities?${new URLSearchParams({ q, category, sponsorship: sponsorship ?? "", sort, completeness: completeness ?? "", publication: publication ?? "", page: String(target) })}`;
+  const href = (target: number) => `/admin/activities?${new URLSearchParams({ q, category, sponsorship: sponsorship ?? "", sort, completeness: completeness ?? "", publication: publication ?? "", classification: classification ?? "", page: String(target) })}`;
 
   return (
     <>
       <PageHeader title="Attività" subtitle={`${total.toLocaleString("it-IT")} attività`}
-        actions={<ButtonLink href="/admin/activities/new" variant="accent">Nuova attività</ButtonLink>} />
+        actions={<>
+          <ButtonLink href="/admin/activities?classification=unclassified" variant="ghost"
+            aria-current={classification ? "page" : undefined}>Da classificare</ButtonLink>
+          <ButtonLink href="/admin/activities/new" variant="accent">Nuova attività</ButtonLink>
+        </>} />
       {sp.deleted && <div className="mb-4"><Notice tone="success">Attività eliminata.</Notice></div>}
       <form className="mb-5 flex flex-wrap items-end gap-2" role="search">
         <label className="grid gap-1 text-sm">Cerca
@@ -45,6 +49,12 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/admin
           <select name="completeness" defaultValue={completeness ?? ""} className={inputClass}>
             <option value="">Tutte</option>
             <option value="incomplete">Da completare</option>
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm">Classificazione
+          <select name="classification" defaultValue={classification ?? ""} className={inputClass}>
+            <option value="">Tutte</option>
+            <option value="unclassified">Da classificare</option>
           </select>
         </label>
         <label className="grid gap-1 text-sm">Pubblicazione

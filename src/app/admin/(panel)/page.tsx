@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { SourceStats } from "@/features/admin/SourceStats";
+import { countNewLeads } from "@/server/admin/leads";
+import { listSourceStats } from "@/server/admin/sources";
 import { LANGUAGE_NAMES, isLang } from "@/lib/i18n";
 import {
   conversationsPerDay,
@@ -18,7 +21,7 @@ import { dateInRome } from "@/server/sponsorship/dates";
 export default async function Overview() {
   const { role } = await requireAdminPage();
   const today = dateInRome();
-  const [overview, perDay, langs, cards, terms, gaps, sponsorship, daily, reviewCount] = await Promise.all([
+  const [overview, perDay, langs, cards, terms, gaps, sponsorship, daily, reviewCount, newLeads, sources] = await Promise.all([
     getOverview(),
     conversationsPerDay(30),
     languagesSplit(),
@@ -28,6 +31,8 @@ export default async function Overview() {
     role === "admin" ? getSponsorshipOverview(today) : null,
     getTodayOverview(today, role === "admin"),
     role === "admin" ? countPendingReview() : null,
+    role === "admin" ? countNewLeads() : null,
+    listSourceStats(),
   ]);
 
   const max = Math.max(1, ...perDay.map((d) => d.count));
@@ -46,6 +51,7 @@ export default async function Overview() {
         <Stat label="Conversazioni oggi" value={daily?.conversations ?? 0} href="/admin/conversations" />
         <Stat label="Schede aperte oggi" value={daily?.cards ?? 0} />
         {daily?.bookings != null && <Stat label="Prenotazioni in attesa" value={daily.bookings} href="/admin/bookings?status=pending" />}
+        {newLeads !== null && <Stat label="Nuove richieste attività" value={newLeads} href="/admin/leads?status=new" />}
         {reviewCount !== null && <Stat label="Modifiche dello staff da controllare" value={reviewCount} href="/admin/review" />}
         {sponsorship && <Stat label="Sponsorizzazioni in scadenza" value={sponsorship.expiring.length}
           href="/admin/activities?sponsorship=expiring&sort=sponsorship" />}
@@ -62,6 +68,10 @@ export default async function Overview() {
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
+        <Panel title="Accessi da QR negli ultimi 30 giorni" className="lg:col-span-3"
+          actions={<Link className="text-sm underline" href="/admin/qr">Gestisci sorgenti</Link>}>
+          <SourceStats sources={sources} />
+        </Panel>
         {sponsorship && <>
         <Panel title="Sponsorizzazioni" className="lg:col-span-2">
           <dl className="grid gap-5 sm:grid-cols-3">

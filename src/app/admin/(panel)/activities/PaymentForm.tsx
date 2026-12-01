@@ -5,7 +5,7 @@ import { useActionState, useState } from "react";
 import { initialState, type ActionState } from "@/features/admin/action-state";
 import { ActionMessage, SubmitButton } from "@/features/admin/forms";
 import { Field, inputClass } from "@/features/admin/ui";
-import { addPaymentAction, updatePaymentAction } from "./actions";
+import { addPaymentAction, duplicateActivityAction, updatePaymentAction } from "./actions";
 
 import type { ActivityPayment } from "@/server/admin/sponsorship";
 
@@ -85,8 +85,23 @@ export function PaymentFields({ values, onChange, errors, requiredDetails = fals
         <input {...field("plan")} placeholder="Base o Premium" maxLength={50} required={requiredDetails} />
       </Field>
       <Field label="Note" error={errors?.notes} className="sm:col-span-2">
-        <textarea {...field("notes")} rows={2} maxLength={2000} required={requiredDetails} />
+        <textarea {...field("notes")} rows={2} maxLength={2000} />
       </Field>
     </div>
   );
+}
+
+export function DuplicatePaymentForm({ id, today, defaultEnd }: { id: number; today: string; defaultEnd: string }) {
+  const [values, setValues] = useState<PaymentValues>({
+    amount: "", plan: "", notes: "", paid_at: today, period_start: today, period_end: defaultEnd,
+  });
+  const [state, action, pending] = useActionState(duplicateActivityAction.bind(null, id), initialState);
+  return <form action={action} className="space-y-3">
+    <fieldset disabled={pending}>
+      <PaymentFields values={values} requiredDetails errors={state.fieldErrors}
+        onChange={(name, value) => setValues((current) => ({ ...current, [name]: value }))} />
+    </fieldset>
+    <SubmitButton>Crea copia</SubmitButton>
+    <ActionMessage state={state} />
+  </form>;
 }
