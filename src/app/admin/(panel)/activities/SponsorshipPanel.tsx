@@ -1,16 +1,17 @@
 import { ActionButton } from "@/features/admin/forms";
 import { SponsorshipBadge } from "@/features/admin/SponsorshipBadge";
 import { formatCalendarDate, formatMoney, Panel } from "@/features/admin/ui";
-import { getActivitySponsorship } from "@/server/admin/sponsorship";
-import { dateInRome } from "@/server/sponsorship/dates";
+import type { getActivitySponsorship } from "@/server/admin/sponsorship";
 import { deletePaymentAction } from "./actions";
 import { PaymentForm } from "./PaymentForm";
 
-export async function SponsorshipPanel({ activityId }: { activityId: number }) {
-  const today = dateInRome();
-  const defaultEnd = new Date(today);
-  defaultEnd.setUTCDate(defaultEnd.getUTCDate() + 29);
-  const { payments, dates, weight } = await getActivitySponsorship(activityId, today);
+export function SponsorshipPanel({ activityId, today, data }: {
+  activityId: number; today: string; data: Awaited<ReturnType<typeof getActivitySponsorship>>;
+}) {
+  const end = new Date(today);
+  end.setUTCDate(end.getUTCDate() + 29);
+  const defaultEnd = end.toISOString().slice(0, 10);
+  const { payments, dates, weight } = data;
   return (
     <div id="sponsorizzazione" className="scroll-mt-6">
       <Panel title="Sponsorizzazione" actions={<SponsorshipBadge {...dates} />}>
@@ -57,12 +58,20 @@ export async function SponsorshipPanel({ activityId }: { activityId: number }) {
                 <p className="break-words text-xs text-lagoon-700/70">
                   {payment.recorded_by ? `Registrato da ${payment.recorded_by}` : "Autore non disponibile"}
                 </p>
+                {payment.currency === "EUR" && (
+                  <details className="mt-2">
+                    <summary className="cursor-pointer text-xs underline">Modifica</summary>
+                    <div className="mt-3 rounded-xl bg-sand-50 p-3">
+                      <PaymentForm activityId={activityId} today={today} defaultEnd={defaultEnd} payment={payment} />
+                    </div>
+                  </details>
+                )}
               </li>
             ))}
           </ul>
         )}
         <div className="mt-5 border-t border-lagoon-900/10 pt-5">
-          <PaymentForm activityId={activityId} today={today} defaultEnd={defaultEnd.toISOString().slice(0, 10)} />
+          <PaymentForm activityId={activityId} today={today} defaultEnd={defaultEnd} />
         </div>
       </Panel>
     </div>

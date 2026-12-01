@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/server/auth/guard";
 import { listKeywordGroups } from "@/server/admin/keywords";
 import { ActionButton } from "@/features/admin/forms";
 import { Badge, EmptyState, PageHeader, Panel } from "@/features/admin/ui";
@@ -7,6 +8,7 @@ import { deleteKeywordAction, translateCategoryAction } from "./actions";
 const TARGETS = ["en", "fr", "es", "de"] as const;
 
 export default async function KeywordsPage() {
+  const { role } = await requireAdminPage();
   const groups = await listKeywordGroups();
 
   return (
@@ -53,9 +55,9 @@ export default async function KeywordsPage() {
                       title={TARGETS.map((l) => `${l.toUpperCase()}: ${k.translations[l] ?? "—"}`).join("\n")}
                     >
                       {k.keyword}
-                      <ActionButton action={deleteKeywordAction.bind(null, k.id)} confirm={`Eliminare "${k.keyword}"?`} variant="ghost" size="sm">
+                      {role === "admin" && <ActionButton action={deleteKeywordAction.bind(null, k.id)} confirm={`Eliminare "${k.keyword}"?`} variant="ghost" size="sm">
                         <span aria-label={`Elimina ${k.keyword}`}>×</span>
-                      </ActionButton>
+                      </ActionButton>}
                     </li>
                   ))}
                 </ul>

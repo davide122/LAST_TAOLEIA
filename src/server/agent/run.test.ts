@@ -3,77 +3,70 @@
  * protocol) asks for a card, the real search finds it in the test database,
  * and the model then answers in streamed text.
  */
-import http from "node:http";
-import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ActivityCard } from "@/lib/types";
 
 type Req = { body: Record<string, unknown> };
 const requests: Req[] = [];
-let server: http.Server;
-
-function sse(res: http.ServerResponse, events: [string, unknown][]) {
-  res.writeHead(200, { "Content-Type": "text/event-stream" });
-  for (const [event, data] of events) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-  res.end();
+function sse(events: [string, unknown][]) {
+  const stream = new ReadableStream({
+    start(controller) {
+      const encoder = new TextEncoder();
+      for (const [event, data] of events) controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
+      controller.close();
+    },
+  });
+  return new Response(stream, { headers: { "Content-Type": "text/event-stream" } });
 }
 
-beforeAll(async () => {
-  process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
-  server = http.createServer((req, res) => {
-    let raw = "";
-    req.on("data", (c) => (raw += c));
-    req.on("end", () => {
-      const body = JSON.parse(raw);
-      requests.push({ body });
+beforeAll(() => {
+  const baseUrl = "https://openai.test/v1";
+  vi.stubEnv("OPENAI_BASE_URL", baseUrl);
+  vi.stubEnv("OPENAI_API_KEY", "test-key");
+  vi.stubGlobal("fetch", async (input: string, init?: RequestInit) => {
+    if (input !== `${baseUrl}/responses` || typeof init?.body !== "string") throw new Error(`Unexpected request to ${input}`);
+    const body = JSON.parse(init.body);
+    requests.push({ body });
 
-      if (body.text?.format?.type === "json_schema") {
-        // Translation request: echo the keys with an English marker.
-        const input = JSON.parse(body.input);
-        const out = Object.fromEntries(Object.entries(input).map(([k, v]) => [k, v ? `EN ${v}` : ""]));
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(out) }] }] }));
-        return;
-      }
+    if (body.text?.format?.type === "json_schema") {
+      const fields = JSON.parse(body.input);
+      const out = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, v ? `EN ${v}` : ""]));
+      return Response.json({ output: [{ type: "message", content: [{ type: "output_text", text: JSON.stringify(out) }] }] });
+    }
 
-      if (body.previous_response_id === "resp_expired") {
-        res.writeHead(400, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ error: { code: "previous_response_not_found" } }));
-        return;
-      }
+    if (body.previous_response_id === "resp_expired") {
+      return Response.json({ error: { code: "previous_response_not_found" } }, { status: 400 });
+    }
 
-      if (!body.previous_response_id) {
-        // Turn 1: the model chooses a tool based on the request.
-        const broad = body.input[0].content === "Dove mangiare stasera?";
-        const id = broad ? "resp_suggest" : "resp_A";
-        const call = broad
-          ? { name: "suggest_places", arguments: JSON.stringify({ topic: "ristoranti", max: 1 }) }
-          : { name: "open_activity_card", arguments: JSON.stringify({ query: "Teatro Antico" }) };
-        sse(res, [
-          ["response.created", { type: "response.created", response: { id } }],
-          ["response.completed", {
-            type: "response.completed",
-            response: { id, output: [{ type: "function_call", call_id: "call_1", ...call }] },
-          }],
-        ]);
-      } else {
-        // Turn 2: after the tool result, it answers in text, in two chunks.
-        const broad = body.previous_response_id === "resp_suggest";
-        sse(res, [
-          ["response.created", { type: "response.created", response: { id: "resp_B" } }],
-          ["response.output_text.delta", { type: "response.output_text.delta", delta: broad ? "Per cena ti consiglio " : "Ecco a te: " }],
-          ["response.output_text.delta", { type: "response.output_text.delta", delta: broad ? "_Ristorante Le Naumachie_." : "Teatro Antico di Taormina" }],
-          ["response.completed", { type: "response.completed", response: { id: "resp_B", output: [{ type: "message" }] } }],
-        ]);
-      }
-    });
+    if (!body.previous_response_id) {
+      const broad = body.input[0].content === "Dove mangiare stasera?";
+      const id = broad ? "resp_suggest" : "resp_A";
+      const call = broad
+        ? { name: "suggest_places", arguments: JSON.stringify({ topic: "ristoranti", max: 1 }) }
+        : { name: "open_activity_card", arguments: JSON.stringify({ query: "Teatro Antico" }) };
+      return sse([
+        ["response.created", { type: "response.created", response: { id } }],
+        ["response.completed", {
+          type: "response.completed",
+          response: { id, output: [{ type: "function_call", call_id: "call_1", ...call }] },
+        }],
+      ]);
+    }
+
+    const broad = body.previous_response_id === "resp_suggest";
+    return sse([
+      ["response.created", { type: "response.created", response: { id: "resp_B" } }],
+      ["response.output_text.delta", { type: "response.output_text.delta", delta: broad ? "Per cena ti consiglio " : "Ecco a te: " }],
+      ["response.output_text.delta", { type: "response.output_text.delta", delta: broad ? "_Ristorante Le Naumachie_." : "Teatro Antico di Taormina" }],
+      ["response.completed", { type: "response.completed", response: { id: "resp_B", output: [{ type: "message" }] } }],
+    ]);
   });
-  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
-  process.env.OPENAI_BASE_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
-  process.env.OPENAI_API_KEY = "test-key";
 });
 
-afterAll(() => server?.close());
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 describe("runAgentTurn", () => {
   it("runs the tool loop: card to the browser, short summary to the model, streamed reply", async () => {

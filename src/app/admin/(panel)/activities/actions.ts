@@ -1,23 +1,27 @@
 "use server";
 
+import { z } from "zod";
 import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { isLang, LANGUAGES } from "@/lib/i18n";
+import { LANGUAGES } from "@/lib/i18n";
+import { CategoryName, EntityId } from "@/server/admin/validation";
 import { requireAdminAction } from "@/server/auth/guard";
 import {
   ActivityInput,
   autoTranslateActivity,
   backfillCoordinates,
   deleteActivity,
+  duplicateActivity,
+  changeActivityCategory,
   saveActivity,
   saveTranslation,
   TRANSLATED_FIELDS,
 } from "@/server/admin/activities";
 import { invalid, type ActionState } from "@/features/admin/action-state";
-import { addActivityPayment, deleteActivityPayment, PaymentInput, PaymentReferenceId } from "@/server/admin/sponsorship";
+import { addActivityPayment, deleteActivityPayment, PaymentInput, PaymentReferenceId, updateActivityPayment } from "@/server/admin/sponsorship";
 
 export async function saveActivityAction(id: number | null, _prev: ActionState, form: FormData): Promise<ActionState> {
-  await requireAdminAction();
+  const actor = await requireAdminAction();
   let payload: unknown;
   try {
     payload = JSON.parse(String(form.get("payload") ?? ""));
@@ -29,7 +33,7 @@ export async function saveActivityAction(id: number | null, _prev: ActionState, 
 
   let savedId: number;
   try {
-    savedId = await saveActivity(id, parsed.data);
+    savedId = await saveActivity(EntityId.nullable().parse(id), parsed.data, actor);
   } catch (err) {
     console.error("[admin] saveActivity", err);
     return { ok: false, message: "Salvataggio non riuscito. Riprova." };
@@ -40,40 +44,21 @@ export async function saveActivityAction(id: number | null, _prev: ActionState, 
   return { ok: true, message: "Modifiche salvate." };
 }
 
-export async function backfillCoordinatesAction(_prev: ActionState): Promise<ActionState> {
-  await requireAdminAction();
-  try {
-    const { updated, failed } = await backfillCoordinates();
-    revalidatePath("/admin/activities");
-    refresh();
-    if (updated === 0 && failed.length === 0) return { ok: true, message: "Tutte le attività con un link Maps sono già sulla mappa." };
-    return {
-      ok: failed.length === 0,
-      message:
-        `${updated} posizioni aggiornate.` +
-        (failed.length ? ` Non riuscite (controlla il link Maps): ${failed.join(", ")}.` : ""),
-    };
-  } catch (err) {
-    console.error("[admin] backfillCoordinates", err);
-    return { ok: false, message: "Aggiornamento non riuscito. Riprova." };
-  }
-}
-
 export async function deleteActivityAction(id: number): Promise<void> {
-  await requireAdminAction();
-  await deleteActivity(id);
+  const actor = await requireAdminAction("admin");
+  await deleteActivity(EntityId.parse(id), actor);
   revalidatePath("/admin/activities");
   revalidatePath("/admin");
   redirect("/admin/activities?deleted=1");
 }
 
 export async function addPaymentAction(activityId: number, _prev: ActionState, form: FormData): Promise<ActionState> {
-  const admin = await requireAdminAction();
+  const admin = await requireAdminAction("admin");
   if (!PaymentReferenceId.safeParse(activityId).success) return { ok: false, message: "Attività non valida." };
   const parsed = PaymentInput.safeParse(Object.fromEntries(form));
   if (!parsed.success) return invalid(parsed.error);
   try {
-    await addActivityPayment(activityId, admin.userId, parsed.data);
+    await addActivityPayment(activityId, admin.userId, parsed.data, admin);
   } catch (err) {
     console.error("[admin] addActivityPayment", err);
     return { ok: false, message: "Registrazione non riuscita. Riprova." };
@@ -82,12 +67,29 @@ export async function addPaymentAction(activityId: number, _prev: ActionState, f
   return { ok: true, message: "Pagamento registrato." };
 }
 
+export async function updatePaymentAction(activityId: number, paymentId: number, _prev: ActionState, form: FormData): Promise<ActionState> {
+  const actor = await requireAdminAction("admin");
+  if (!PaymentReferenceId.safeParse(activityId).success || !PaymentReferenceId.safeParse(paymentId).success) {
+    return { ok: false, message: "Pagamento non valido." };
+  }
+  const parsed = PaymentInput.safeParse(Object.fromEntries(form));
+  if (!parsed.success) return invalid(parsed.error);
+  try {
+    if (!await updateActivityPayment(activityId, paymentId, parsed.data, actor)) return { ok: false, message: "Pagamento non trovato." };
+  } catch (error) {
+    console.error("[admin] updateActivityPayment", error);
+    return { ok: false, message: "Modifica non riuscita. Riprova." };
+  }
+  revalidateSponsorship(activityId);
+  return { ok: true, message: "Pagamento aggiornato." };
+}
+
 export async function deletePaymentAction(activityId: number, paymentId: number): Promise<void> {
-  await requireAdminAction();
+  const actor = await requireAdminAction("admin");
   if (!PaymentReferenceId.safeParse(activityId).success || !PaymentReferenceId.safeParse(paymentId).success) {
     throw new Error("Pagamento non valido.");
   }
-  await deleteActivityPayment(activityId, paymentId);
+  await deleteActivityPayment(activityId, paymentId, actor);
   revalidateSponsorship(activityId);
 }
 
@@ -98,14 +100,21 @@ function revalidateSponsorship(activityId: number): void {
 }
 
 export async function saveTranslationAction(activityId: number, _prev: ActionState, form: FormData): Promise<ActionState> {
-  await requireAdminAction();
-  const lang = form.get("lang");
-  if (!isLang(lang) || lang === "it") return { ok: false, message: "Lingua non valida." };
-  const fields = Object.fromEntries(
-    TRANSLATED_FIELDS.map((f) => [f, String(form.get(f) ?? "").slice(0, 20_000)]),
-  ) as Record<(typeof TRANSLATED_FIELDS)[number], string>;
+  const actor = await requireAdminAction();
+  const lang = z.enum(["en", "fr", "es", "de"]).safeParse(form.get("lang"));
+  if (!lang.success) return { ok: false, message: "Lingua non valida." };
+  const fields = z.object({
+    name: z.string().max(255),
+    description: z.string().max(20_000),
+    menu: z.string().max(20_000),
+    prices: z.string().max(20_000),
+    audio_guide_text: z.string().max(20_000),
+  }).safeParse(
+    Object.fromEntries(TRANSLATED_FIELDS.map((f) => [f, form.get(f) ?? ""])),
+  );
+  if (!fields.success) return invalid(fields.error);
   try {
-    await saveTranslation(activityId, lang, fields);
+    await saveTranslation(EntityId.parse(activityId), lang.data, fields.data, actor);
   } catch (err) {
     console.error("[admin] saveTranslation", err);
     return { ok: false, message: "Salvataggio non riuscito." };
@@ -115,13 +124,61 @@ export async function saveTranslationAction(activityId: number, _prev: ActionSta
 }
 
 export async function autoTranslateAction(activityId: number, _prev: ActionState): Promise<ActionState> {
-  await requireAdminAction();
+  const actor = await requireAdminAction();
   try {
-    await autoTranslateActivity(activityId, LANGUAGES.filter((l) => l !== "it"));
+    await autoTranslateActivity(EntityId.parse(activityId), LANGUAGES.filter((l) => l !== "it"), actor);
   } catch (err) {
     console.error("[admin] autoTranslate", err);
     return { ok: false, message: "Traduzione automatica non riuscita. Controlla la chiave OpenAI e riprova." };
   }
   refresh();
   return { ok: true, message: "Tradotta in inglese, francese, spagnolo e tedesco. Rileggi prima di pubblicare." };
+}
+
+export async function duplicateActivityAction(id: number): Promise<void> {
+  const actor = await requireAdminAction();
+  const copy = await duplicateActivity(EntityId.parse(id), actor);
+  revalidatePath("/admin/activities");
+  redirect(`/admin/activities/${copy}?duplicated=1`);
+}
+
+const Selection = z.array(EntityId).min(1).max(50).transform((ids) => [...new Set(ids)]);
+
+export async function changeActivityCategoryAction(ids: number[], category: string): Promise<ActionState> {
+  const actor = await requireAdminAction();
+  const selection = Selection.safeParse(ids);
+  const target = CategoryName.safeParse(category);
+  if (!selection.success || !target.success) return { ok: false, message: "Seleziona le attività e indica una categoria valida." };
+  try {
+    const count = await changeActivityCategory(selection.data, target.data, actor);
+    return { ok: true, message: `${count} attività aggiornate.` };
+  } catch (err) {
+    console.error("[admin] bulk category", err);
+    return { ok: false, message: "Impossibile cambiare categoria. Riprova." };
+  }
+}
+
+export async function resolveActivityPositionAction(id: number): Promise<ActionState> {
+  const actor = await requireAdminAction();
+  try {
+    const { updated, failed } = await backfillCoordinates(actor, [EntityId.parse(id)]);
+    return updated ? { ok: true, message: "Posizione aggiornata." } : {
+      ok: false, message: failed.length ? "Coordinate non trovate nel link Maps." : "Posizione già presente o link Maps mancante.",
+    };
+  } catch (err) {
+    console.error("[admin] resolve position", err);
+    return { ok: false, message: "Impossibile recuperare la posizione." };
+  }
+}
+
+export async function bulkTranslateActivityAction(id: number, language: string): Promise<ActionState> {
+  const actor = await requireAdminAction();
+  try {
+    const lang = z.enum(["en", "fr", "es", "de"]).parse(language);
+    await autoTranslateActivity(EntityId.parse(id), [lang], actor);
+    return { ok: true };
+  } catch (err) {
+    console.error("[admin] bulk translation", err);
+    return { ok: false, message: "Traduzione non riuscita." };
+  }
 }

@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/server/auth/guard";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getItinerary } from "@/server/admin/itineraries";
@@ -7,6 +8,7 @@ import { ItineraryForm } from "../ItineraryForm";
 import { deleteItineraryAction, saveItineraryAction } from "../actions";
 
 export default async function EditItineraryPage({ params }: PageProps<"/admin/itineraries/[id]">) {
+  const { role } = await requireAdminPage();
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) notFound();
   const itinerary = await getItinerary(id);
@@ -17,7 +19,7 @@ export default async function EditItineraryPage({ params }: PageProps<"/admin/it
       <Link href="/admin/itineraries" className="text-sm text-lagoon-700 hover:underline">← Itinerari</Link>
       <PageHeader
         title={itinerary.title}
-        actions={
+        actions={role === "admin" &&
           <ActionButton action={deleteItineraryAction.bind(null, id)} confirm={`Eliminare "${itinerary.title}"?`} variant="danger" size="md">
             Elimina
           </ActionButton>

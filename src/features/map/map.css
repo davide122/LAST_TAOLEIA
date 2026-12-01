@@ -1,0 +1,36 @@
+.taoleia-map .leaflet-container {
+  background: #e8e4d7;
+  font: inherit;
+}
+
+.taoleia-map .leaflet-control-attribution {
+  max-width: min(80vw, 95%);
+  font-size: 10px;
+}
+
+.taoleia-map-marker {
+  filter: drop-shadow(0 2px 3px #082c3360);
+}
+
+.taoleia-map-cluster {
+  display: grid;
+  place-items: center;
+  border: 2px solid white;
+  border-radius: 999px;
+  background: #155962;
+  color: white;
+  font: 700 13px system-ui, sans-serif;
+  box-shadow: 0 2px 8px #082c3350;
+}
+
+.taoleia-map-sheet {
+  height: var(--sheet-height);
+}
+
+@media (min-width: 768px) {
+  .taoleia-map-sheet { height: 100%; }
+}
+
+@media (prefers-reduced-motion: no-preference) and (max-width: 767px) {
+  .taoleia-map-sheet:not([data-dragging="true"]) { transition: height 160ms ease-out; }
+}

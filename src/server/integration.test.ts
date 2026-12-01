@@ -1,21 +1,9 @@
-/**
- * Integration tests against a real Postgres seeded like production.
- * Skipped unless TEST_DATABASE_URL is set; see README "Testing".
- * NEVER point TEST_DATABASE_URL at the production database: these tests write data.
- */
-import { beforeAll, describe, expect, it, vi } from "vitest";
-
-const url = process.env.TEST_DATABASE_URL;
-const run = url ? describe : describe.skip;
-
-beforeAll(() => {
-  if (url) process.env.DATABASE_URL = url;
-});
+import { describe, expect, it, vi } from "vitest";
 
 // Insights swallow errors to keep the dashboard up; in tests we want them loud.
 const consoleError = vi.spyOn(console, "error");
 
-run("activity search", () => {
+describe("activity search", () => {
   it("opens an exact name, with or without the business prefix", async () => {
     const { searchActivity } = await import("./activities/search");
     const r = await searchActivity("Teatro Antico di Taormina", "it");
@@ -109,7 +97,7 @@ run("activity search", () => {
   });
 });
 
-run("sponsorship administration", () => {
+describe("sponsorship administration", () => {
   it("records the author and amount, scopes deletion, and reports sponsorship dates and revenue", async () => {
     const { listActivities } = await import("./admin/activities");
     const { addActivityPayment, deleteActivityPayment, getActivitySponsorship, getSponsorshipOverview, PaymentInput } = await import("./admin/sponsorship");
@@ -125,9 +113,9 @@ run("sponsorship administration", () => {
 
     const before = await getSponsorshipOverview(today);
     expect(before).toMatchObject({ monthCents: 105000, activeCount: 2, expiring: [{ id: 2 }] });
-    expect((await listActivities({ sponsorship: "active" })).map((row) => row.id)).toEqual([2, 3]);
-    expect((await listActivities({ sponsorship: "expiring" })).map((row) => row.id)).toEqual([2]);
-    expect((await listActivities({ sponsorship: "expired" })).map((row) => row.id)).toEqual([4]);
+    expect((await listActivities({ sponsorship: "active" })).items.map((row) => row.id)).toEqual([2, 3]);
+    expect((await listActivities({ sponsorship: "expiring" })).items.map((row) => row.id)).toEqual([2]);
+    expect((await listActivities({ sponsorship: "expired" })).items.map((row) => row.id)).toEqual([4]);
 
     await addActivityPayment(1, 1, input);
     const after = await getActivitySponsorship(1, today);
@@ -155,7 +143,7 @@ run("sponsorship administration", () => {
   });
 });
 
-run("admin data", () => {
+describe("admin data", () => {
   it("creates and updates an activity with exactly one main image", async () => {
     const { saveActivity, getActivity, ActivityInput } = await import("./admin/activities");
     const input = ActivityInput.parse({
@@ -212,11 +200,11 @@ run("admin data", () => {
     const { deleteAdmin, listAdmins } = await import("./admin/people");
     const [me] = await listAdmins();
     expect(await deleteAdmin(me!.id, me!.id)).toBe("self");
-    expect(await deleteAdmin(me!.id, -1)).toBe("last");
+    expect(await deleteAdmin(999_999, me!.id)).toBe("last");
   });
 });
 
-run("conversations and analytics", () => {
+describe("conversations and analytics", () => {
   it("logs a conversation under an opaque session id and reuses it", async () => {
     const { ensureConversation, logMessages } = await import("./conversations");
     const sessionId = crypto.randomUUID();
@@ -245,7 +233,7 @@ run("conversations and analytics", () => {
   });
 });
 
-run("newsletter", () => {
+describe("newsletter", () => {
   it("confirms a token issued by the old site exactly once", async () => {
     const { confirmSubscription } = await import("./newsletter");
     expect(await confirmSubscription("11111111-1111-4111-8111-111111111111")).toBe("old@sub.test");
@@ -254,7 +242,7 @@ run("newsletter", () => {
   });
 });
 
-run("map positions", () => {
+describe("map positions", () => {
   it("backfills coordinates and the public map uses them", async () => {
     const { backfillCoordinates } = await import("./admin/activities");
     const { listMapPoints } = await import("./activities/repository");
@@ -262,17 +250,119 @@ run("map positions", () => {
     expect(result.updated).toBeGreaterThanOrEqual(2);
     expect(result.failed).toContain("Ristorante Le Naumachie");
     const points = await listMapPoints("it");
-    expect(points.find((p) => p.id === 1)?.position).toEqual([37.8523, 15.292]);
+    expect(points.find((p) => p.id === 1)).toMatchObject({ lat: 37.8523, lng: 15.292 });
     expect((await backfillCoordinates()).updated).toBe(0); // idempotent
   });
 });
 
-run("place suggestions across languages", () => {
+describe("place suggestions across languages", () => {
   it("finds Italian-catalogued places from topics in other languages", async () => {
     const { suggestPlaces } = await import("./activities/search");
     for (const [topic, lang] of [["beaches", "en"], ["plages", "fr"], ["Strände", "de"], ["spiaggia", "it"]] as const) {
       const names = (await suggestPlaces(topic, 3, lang)).map((o) => o.name);
       expect(names.length, topic).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("backoffice operations", () => {
+  it("paginates 50 results and omits sponsorship data for editors", async () => {
+    const { query } = await import("./db");
+    const { listActivities } = await import("./admin/activities");
+    const rows = await query<{ id: number }>(
+      `INSERT INTO activities (name, email, category)
+       SELECT $1 || lpad(i::text, 2, '0'), '', 'Musei' FROM generate_series(1, 51) i RETURNING id`,
+      ["Test paginazione "],
+    );
+    try {
+      const first = await listActivities({ q: "Test paginazione", sort: "category" }, false);
+      const second = await listActivities({ q: "Test paginazione", page: 2 }, false);
+      expect(first.total).toBe(51);
+      expect(first.items).toHaveLength(50);
+      expect(second.items).toMatchObject([{ name: "Test paginazione 51", active_until: null, has_description: false, has_audio: false }]);
+      const editorResults = await listActivities({ sponsorship: "active", sort: "sponsorship" }, false);
+      expect(editorResults.items.every((item) => item.active_until === null)).toBe(true);
+    } finally {
+      await query("DELETE FROM activities WHERE id = ANY($1::int[])", [rows.map((row) => row.id)]);
+    }
+  });
+
+  it("audits writes atomically and duplicates content without payments", async () => {
+    const { query } = await import("./db");
+    const { duplicateActivity, changeActivityCategory, deleteActivity, getActivity } = await import("./admin/activities");
+    const { listAudit, AuditFilters } = await import("./admin/audit");
+    const { addActivityPayment, updateActivityPayment, deleteActivityPayment, getActivitySponsorship, PaymentInput } = await import("./admin/sponsorship");
+    const { dateInRome } = await import("./sponsorship/dates");
+    const actor = { userId: 1, email: "audit@example.test" };
+    const id = await duplicateActivity(1, actor);
+    const today = dateInRome();
+    const raw = { amount: "12,34", paid_at: today, period_start: today, period_end: today, notes: "Nota riservata" };
+    expect((await getActivity(id))?.images).toEqual((await getActivity(1))?.images);
+    expect((await getActivitySponsorship(id, today)).payments).toEqual([]);
+    await changeActivityCategory([id], "Musei", actor);
+    await addActivityPayment(id, actor.userId, PaymentInput.parse(raw), actor);
+    const [payment] = (await getActivitySponsorship(id, today)).payments;
+    expect(await updateActivityPayment(id, payment!.id, PaymentInput.parse({ ...raw, amount: "20" }), actor)).toBe(true);
+    await deleteActivityPayment(id, payment!.id, actor);
+    await deleteActivity(id, actor);
+
+    const activity = await listAudit(AuditFilters.parse({ who: actor.email, entity: "activity" }));
+    expect(activity.filter((entry) => entry.entity_id === id).map((entry) => entry.action)).toEqual(expect.arrayContaining(["create", "update", "delete"]));
+    const payments = await listAudit(AuditFilters.parse({ who: actor.email, entity: "payment" }));
+    expect(payments.map((entry) => entry.action)).toEqual(["delete", "update", "create"]);
+    expect(JSON.stringify(payments)).not.toContain(raw.notes);
+    expect(await query("SELECT id FROM activities WHERE id = $1", [id])).toEqual([]);
+  });
+
+  it("matches logged opens and their preceding questions to the activity and period", async () => {
+    const { getActivityStats, getActivityReport, listPartners, presetPeriod } = await import("./admin/reports");
+    const { ensureConversation, logMessages } = await import("./conversations");
+    const { dateInRome } = await import("./sponsorship/dates");
+    const today = dateInRome();
+    const id = await ensureConversation({ sessionId: crypto.randomUUID(), responseId: "test", lang: "it", userAgent: null });
+    await logMessages(id, [
+      { role: "user", content: "Come si arriva? prova@example.com" },
+      { role: "assistant", content: "Ecco il luogo", metadata: { cards: [{ id: 2, name: "Isola Bella" }] } },
+      { role: "user", content: "Un’altra domanda" },
+      { role: "assistant", content: "Risposta", metadata: { cards: [{ id: 3, name: "Ristorante Le Naumachie" }] } },
+    ]);
+    const stats = await getActivityStats(2, today);
+    expect(stats.weeks).toHaveLength(12);
+    expect(stats.weeks.at(-1)?.opens).toBe(1);
+    expect(stats.questions.map((entry) => entry.question)).toEqual(["Come si arriva? prova@example.com"]);
+    const report = await getActivityReport(2, presetPeriod(30, today));
+    expect(report).toMatchObject({ opens: 1, questions: [{ question: "Come si arriva? [email]", opens: 1 }] });
+    const row = (await listPartners(today)).find((partner) => partner.id === 2);
+    expect(row).toMatchObject({ opens: 1, cost_per_open: expect.any(Number), all_cents: expect.any(Number) });
+  });
+
+  it("discloses active sponsorship only when enabled and matches itinerary stops by base name", async () => {
+    const { query } = await import("./db");
+    const { getActivityCardById, getPublicMap } = await import("./activities/repository");
+    const { searchActivity } = await import("./activities/search");
+    const { setPartnerLabels } = await import("./settings");
+    const [itinerary] = await query<{ id: number }>(
+      "INSERT INTO itineraries (title, days) VALUES ($1, 1) RETURNING id", ["Tappe di prova"],
+    );
+    const itineraryId = itinerary!.id;
+    try {
+      await query(
+        `INSERT INTO itinerary_activities (itinerary_id, title, day_index, start_time, end_time)
+         VALUES ($1, $2, 0, '10:00', '11:00'), ($1, $3, 0, '11:00', '12:00'), ($1, $4, 0, '12:00', '13:00')`,
+        [itineraryId, "Teatro Antico di Taormina", "Tappa inesistente", "Isola Bella"],
+      );
+      expect(await getActivityCardById(2, "it")).toHaveProperty("partner", true);
+      expect(await searchActivity("Isola Bella", "it")).toMatchObject({ status: "found", card: { partner: true } });
+      const map = await getPublicMap("en");
+      expect(map.routes.find((route) => route.id === itineraryId)?.stops).toEqual([1, 2]);
+      expect(map.points.find((point) => point.id === 2)).toHaveProperty("sponsored", true);
+      await setPartnerLabels(false);
+      expect(await getActivityCardById(2, "it")).not.toHaveProperty("partner");
+      expect(await searchActivity("Isola Bella", "it")).not.toHaveProperty("card.partner");
+      expect((await getPublicMap("it")).points.every((point) => point.sponsored === undefined)).toBe(true);
+    } finally {
+      await setPartnerLabels(true);
+      await query("DELETE FROM itineraries WHERE id = $1", [itineraryId]);
     }
   });
 });

@@ -1,0 +1,10 @@
+@media print {
+  @page { margin: 15mm; }
+  body:has(.partner-report), body:has(.partner-report) .admin-shell { background: white; color: black; }
+  body:has(.partner-report) .admin-shell { display: block; min-height: 0; }
+  body:has(.partner-report) .admin-shell > :not(main) { display: none; }
+  body:has(.partner-report) .admin-shell > main { padding: 0; }
+  .partner-report section { box-shadow: none; border: 1px solid #bbb; }
+  .partner-report h2, .partner-report thead { break-after: avoid; }
+  .partner-report tr, .partner-report li { break-inside: avoid; }
+}

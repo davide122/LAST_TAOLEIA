@@ -1,6 +1,8 @@
 import "server-only";
+import { auditedTransaction } from "./audit";
+import type { AdminSession } from "../auth/session";
 import { z } from "zod";
-import { query, queryOne, transaction } from "../db";
+import { query, queryOne } from "../db";
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Orario non valido (HH:MM)");
 
@@ -56,8 +58,8 @@ export async function getItinerary(id: number): Promise<(ItineraryInput & { id: 
   return { ...it, description: it.description, cover_image: it.cover_image, stops };
 }
 
-export async function saveItinerary(id: number | null, input: ItineraryInput): Promise<number> {
-  return transaction(async (tx) => {
+export async function saveItinerary(id: number | null, input: ItineraryInput, actor?: AdminSession): Promise<number> {
+  return auditedTransaction(actor, async (tx) => {
     let itineraryId: number;
     if (id === null) {
       const rows = await tx.query<{ id: number }>(
@@ -75,17 +77,20 @@ export async function saveItinerary(id: number | null, input: ItineraryInput): P
       itineraryId = id;
       await tx.query(`DELETE FROM itinerary_activities WHERE itinerary_id = $1`, [id]);
     }
-    for (const s of input.stops) {
+    if (input.stops.length) {
       await tx.query(
         `INSERT INTO itinerary_activities (itinerary_id, title, day_index, start_time, end_time, description)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [itineraryId, s.title, s.day_index, s.start_time, s.end_time, s.description],
+         SELECT $1, title, day_index, start_time, end_time, description
+           FROM unnest($2::text[], $3::int[], $4::text[], $5::text[], $6::text[])
+             AS stop(title, day_index, start_time, end_time, description)`,
+        [itineraryId, input.stops.map((s) => s.title), input.stops.map((s) => s.day_index),
+          input.stops.map((s) => s.start_time), input.stops.map((s) => s.end_time), input.stops.map((s) => s.description)],
       );
     }
     return itineraryId;
   });
 }
 
-export async function deleteItinerary(id: number): Promise<void> {
-  await query(`DELETE FROM itineraries WHERE id = $1`, [id]);
+export async function deleteItinerary(id: number, actor?: AdminSession): Promise<void> {
+  await auditedTransaction(actor, (tx) => tx.query(`DELETE FROM itineraries WHERE id = $1`, [id]));
 }

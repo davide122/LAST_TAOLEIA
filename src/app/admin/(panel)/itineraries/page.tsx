@@ -1,8 +1,10 @@
+import { requireAdminPage } from "@/server/auth/guard";
 import Link from "next/link";
 import { listItineraries } from "@/server/admin/itineraries";
 import { ButtonLink, EmptyState, formatDate, PageHeader } from "@/features/admin/ui";
 
 export default async function ItinerariesPage() {
+  await requireAdminPage();
   const itineraries = await listItineraries();
   return (
     <>

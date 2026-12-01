@@ -2,12 +2,13 @@
 
 import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { EntityId } from "@/server/admin/validation";
 import { requireAdminAction } from "@/server/auth/guard";
 import { deleteItinerary, ItineraryInput, saveItinerary } from "@/server/admin/itineraries";
 import { invalid, type ActionState } from "@/features/admin/action-state";
 
 export async function saveItineraryAction(id: number | null, _prev: ActionState, form: FormData): Promise<ActionState> {
-  await requireAdminAction();
+  const actor = await requireAdminAction();
   let payload: unknown;
   try {
     payload = JSON.parse(String(form.get("payload") ?? ""));
@@ -19,7 +20,7 @@ export async function saveItineraryAction(id: number | null, _prev: ActionState,
 
   let savedId: number;
   try {
-    savedId = await saveItinerary(id, parsed.data);
+    savedId = await saveItinerary(EntityId.nullable().parse(id), parsed.data, actor);
   } catch (err) {
     console.error("[admin] saveItinerary", err);
     return { ok: false, message: "Salvataggio non riuscito." };
@@ -31,8 +32,8 @@ export async function saveItineraryAction(id: number | null, _prev: ActionState,
 }
 
 export async function deleteItineraryAction(id: number): Promise<void> {
-  await requireAdminAction();
-  await deleteItinerary(id);
+  const actor = await requireAdminAction("admin");
+  await deleteItinerary(EntityId.parse(id), actor);
   revalidatePath("/admin/itineraries");
   redirect("/admin/itineraries");
 }
