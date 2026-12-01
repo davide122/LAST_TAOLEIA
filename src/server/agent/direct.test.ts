@@ -19,4 +19,17 @@ describe("directCard", () => {
     expect(await directCard("Dove posso mangiare stasera con vista sul mare?", "it")).toBeNull();
     expect(await directCard("ciao", "it")).toBeNull();
   });
+
+  it("never treats a yes/no reply as a place name", async () => {
+    const { directCard } = await import("./direct");
+    for (const reply of ["Si", "SI", "sì!", "ok", "Yes", "ja"]) expect(await directCard(reply, "it")).toBeNull();
+  });
+
+  it("opens a card only when every word is a whole word of the name", async () => {
+    const { namesPlace } = await import("./direct");
+    expect(namesPlace("Teatro Antico", "Teatro Antico di Taormina")).toBe(true);
+    expect(namesPlace("gustare", "Gustare")).toBe(true);
+    expect(namesPlace("Si", "Siracusa e la Necropoli di Pantalica")).toBe(false);
+    expect(namesPlace("voglio mangiare", "Gustare")).toBe(false);
+  });
 });
