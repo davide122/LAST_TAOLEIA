@@ -23,7 +23,7 @@ const CX = (LANDMARKS.left.x + LANDMARKS.right.x) / 2;
 const HALF_W = (LANDMARKS.right.x - LANDMARKS.left.x) / 2;
 const CORNER_Y = (LANDMARKS.left.y + LANDMARKS.right.y) / 2;
 
-const JAW_DROP = 7; // px at open = 1: a natural, conversational A
+const JAW_DROP = 10; // px at open = 1: a clearly readable A, still conversational
 const UPPER_LIFT = 0.18; // the upper lip rises a little when the mouth opens
 
 /** Bounds of the region the rig may change; outside it the face is untouched. */
@@ -195,9 +195,9 @@ export const POSES: Record<string, MouthPose> = {
   rest: { open: 0, width: 1 },
   mbp: { open: 0, width: 0.98 },
   a: { open: 1, width: 1 },
-  e: { open: 0.55, width: 1.06 },
-  i: { open: 0.3, width: 1.09 },
+  e: { open: 0.62, width: 1.06 },
+  i: { open: 0.4, width: 1.09 },
   o: { open: 0.7, width: 0.86 },
-  u: { open: 0.35, width: 0.8 },
-  c: { open: 0.3, width: 1 },
+  u: { open: 0.45, width: 0.8 },
+  c: { open: 0.42, width: 1 },
 };

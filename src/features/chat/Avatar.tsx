@@ -134,7 +134,7 @@ export function Avatar({ speaking, thinking }: { speaking: boolean; thinking: bo
         const shape = POSES[targetViseme()]!;
         const e = readEnergy(dt);
         // Stressed syllables open wider, weak ones less, instead of one fixed size per letter.
-        const intensity = e === null ? 1 : 0.6 + 0.65 * e;
+        const intensity = e === null ? 1 : 0.75 + 0.6 * e;
         target.open = shape.open * intensity;
         target.width = 1 + (shape.width - 1) * Math.min(1, 0.7 + 0.4 * (e ?? 1));
 
