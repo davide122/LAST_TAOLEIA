@@ -6,12 +6,14 @@ import { notFound } from "next/navigation";
 import { getActivity, getTranslations, listCategories } from "@/server/admin/activities";
 import { EntityId } from "@/server/admin/validation";
 import { getActivityStats } from "@/server/admin/reports";
-import { getActivitySponsorship } from "@/server/admin/sponsorship";
-import { dateInRome } from "@/server/sponsorship/dates";
+import { isCommercialPlace } from "@/lib/place-kinds";
+import { DuplicatePaymentForm } from "../PaymentForm";
+import { getActivitySponsorship, hasVerifiedPayment } from "@/server/admin/sponsorship";
+import { annualCoverageEnd, dateInRome } from "@/server/sponsorship/dates";
 import { requireAdminPage } from "@/server/auth/guard";
 import { ActionButton } from "@/features/admin/forms";
 import { ActivityStatistics } from "@/features/admin/ActivityStatistics";
-import { Badge, ButtonLink, formatDate, Notice, PageHeader } from "@/features/admin/ui";
+import { Badge, ButtonLink, formatDate, Notice, PageHeader, Panel } from "@/features/admin/ui";
 import { activityAuthorship, activityHistory, AuditId } from "@/server/admin/review";
 import { ActivityHistory } from "../ActivityHistory";
 import { ActivityForm } from "../ActivityForm";
@@ -39,6 +41,9 @@ export default async function EditActivityPage({ params, searchParams }: PagePro
   ]);
   if (!activity) notFound();
 
+  const commercial = isCommercialPlace(activity.kind, activity.attributes);
+  const hasActivePayment = !commercial && await hasVerifiedPayment(id, today);
+  const defaultEnd = annualCoverageEnd(today);
   const { created, updated } = authorship;
   const latest = updated ?? created;
   return (
@@ -46,8 +51,8 @@ export default async function EditActivityPage({ params, searchParams }: PagePro
       <Link href="/admin/activities" className="text-sm text-lagoon-700 hover:underline">← Attività</Link>
       <PageHeader title={activity.name} subtitle={activity.category ?? "Senza categoria"} actions={
         <div className="flex flex-wrap gap-2">
-          <ActionButton action={duplicateActivityAction.bind(null, id)} size="md" pendingLabel="Duplicazione…"
-            leavesPage confirm={`Creare una copia di “${activity.name}” con immagini e traduzioni?`}>Duplica</ActionButton>
+          {commercial ? <ButtonLink href="#duplica" variant="ghost">Duplica</ButtonLink> : activity.kind && <ActionButton action={duplicateActivityAction.bind(null, id)} size="md" pendingLabel="Duplicazione…"
+            leavesPage confirm={`Creare una copia di “${activity.name}” con immagini e traduzioni?`}>Duplica</ActionButton>}
           {role === "admin" && <ActionButton action={deleteActivityAction.bind(null, id)} leavesPage
             confirm={`Eliminare definitivamente “${activity.name}” con immagini, traduzioni, pagamenti, account partner e prenotazioni?`}
             variant="danger" size="md" pendingLabel="Eliminazione…">Elimina</ActionButton>}
@@ -70,7 +75,13 @@ export default async function EditActivityPage({ params, searchParams }: PagePro
         ))}
       </nav>
       <div className="space-y-6">
-        <ActivityForm uploadsEnabled={cloudinaryConfigured()} key={id} initial={activity} categories={categories} action={saveActivityAction.bind(null, id)} />
+        <ActivityForm uploadsEnabled={cloudinaryConfigured()} key={id} initial={activity} categories={categories} paymentDefaults={{ today, defaultEnd, hasActivePayment, staff: role === "editor" }} action={saveActivityAction.bind(null, id)} />
+        {commercial && <div id="duplica" className="scroll-mt-4">
+          <Panel title="Duplica attività commerciale">
+            <p className="mb-3 text-sm">Registra l’incasso per la nuova scheda. La copia include immagini e traduzioni.</p>
+            <DuplicatePaymentForm id={id} today={today} defaultEnd={defaultEnd} />
+          </Panel>
+        </div>}
         <div id="traduzioni" className="scroll-mt-4"><TranslationsPanel activityId={id} kind={activity.kind} translations={translations} /></div>
         {history && <ActivityHistory activityId={id} history={history} older={Boolean(before)} />}
         {sponsorship && <SponsorshipPanel activityId={id} today={today} data={sponsorship} />}

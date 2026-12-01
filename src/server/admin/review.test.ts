@@ -35,7 +35,7 @@ type FormInput = {
   category: string;
   description: string;
   opening_hours: string;
-  kind: string;
+  kind: string | null;
   google_maps_url: string;
   images: { url: string; description: string; is_main: boolean }[];
 };
@@ -50,7 +50,7 @@ const formInput: FormInput = {
   images: [],
 };
 const payment = {
-  partner_paid: "on", amount: "925,50", paid_at: today, period_start: today,
+  amount: "925,50", paid_at: today, period_start: today,
   period_end: annualCoverageEnd(today), plan: "Annuale", notes: "Bonifico ricevuto",
 };
 
@@ -107,8 +107,8 @@ afterAll(() => vi.unstubAllEnvs());
 describe("staff review and sponsored activity workflow", () => {
   it("holds the activity and payment separately through search, map, agent, and all reporting boundaries", async () => {
     auth.value = employee;
-    const invalid = await saveActivityAction(null, {}, form(formInput, { ...payment, notes: "", plan: "" }));
-    expect(invalid).toMatchObject({ ok: false, fieldErrors: { notes: expect.any(String), plan: expect.any(String) } });
+    const invalid = await saveActivityAction(null, {}, form(formInput, { ...payment, plan: "" }));
+    expect(invalid).toMatchObject({ ok: false, fieldErrors: { plan: expect.any(String) } });
     expect(await query("SELECT id FROM activities WHERE name = $1", [formInput.name])).toHaveLength(0);
 
     const id = await newActivity(formInput, payment);
@@ -130,7 +130,7 @@ describe("staff review and sponsored activity workflow", () => {
     expect(staffEdit).not.toContain("Sponsorizzazione");
     expect(staffEdit).not.toContain("Cronologia");
     expect(staffEdit).not.toContain(payment.notes);
-    expect(renderToStaticMarkup(await NewActivityPage())).toContain("Partner pagante");
+    expect(renderToStaticMarkup(await NewActivityPage({ params: Promise.resolve({}), searchParams: Promise.resolve({}) }))).toContain("Tipo di luogo");
     const staffOverview = renderToStaticMarkup(await OverviewPage());
     expect(staffOverview).toContain("Schede aperte oggi");
     expect(staffOverview).not.toContain("Sponsorizzazioni in scadenza");
@@ -226,6 +226,7 @@ describe("staff review and sponsored activity workflow", () => {
 
   it("keeps a rejected staff duplicate as an archived draft and publishes admin creations immediately", async () => {
     auth.value = employee;
+    await query("UPDATE activities SET kind = $2 WHERE id = $1", [1, "monument"]);
     await expect(duplicateActivityAction(1)).rejects.toThrow(/duplicated=1/);
     const created = (await listPendingReview()).entries.find((entry) => entry.source_table === "activities" && entry.action === "create"
       && entry.changes?.name === "Teatro Antico di Taormina (copia)")!;
@@ -282,4 +283,76 @@ describe("staff review and sponsored activity workflow", () => {
     expect(await query("SELECT id FROM activities WHERE name = $1", [input.name])).toEqual([]);
     expect(await query("SELECT id FROM admin_audit_log WHERE changes->>'name' = $1", [input.name])).toEqual([]);
   });
+  it("requires a real payment for a new business and keeps the editor draft private until approval", async () => {
+    auth.value = employee;
+    // The earlier role-change test deliberately promoted this account.
+    await query("UPDATE users SET role = 'editor' WHERE id = $1", [editorId]);
+    const input = { ...formInput, name: "Ristorante della Luna", kind: "restaurant" };
+    expect(await saveActivityAction(null, {}, form({ ...input, kind: "" }))).toMatchObject({ ok: false });
+    expect(await saveActivityAction(null, {}, form({ ...input, kind: null })))
+      .toMatchObject({ ok: false, message: "Scegli un tipo di luogo." });
+    expect(await saveActivityAction(null, {}, form(input))).toMatchObject({ ok: false, message: expect.stringContaining("pagamento") });
+    expect(await saveActivityAction(null, {}, form(input, { ...payment, amount: "0" })))
+      .toMatchObject({ ok: false, fieldErrors: { amount: expect.any(String) } });
+    expect(await saveActivityAction(null, {}, form(input, { ...payment, paid_at: "" })))
+      .toMatchObject({ ok: false, fieldErrors: { paid_at: expect.any(String) } });
+    expect(await saveActivityAction(null, {}, form(input, { ...payment, period_end: "" })))
+      .toMatchObject({ ok: false, fieldErrors: { period_end: expect.any(String) } });
+    expect(await query("SELECT id FROM activities WHERE name = $1", [input.name])).toEqual([]);
+
+    const id = await newActivity(input, { ...payment, notes: "" });
+    const [receipt] = (await getActivitySponsorship(id, today)).payments;
+    const entries = (await listPendingReview()).entries;
+    const creation = entries.find((entry) => entry.entity === "activity" && entry.entity_id === id && entry.action === "create")!;
+    expect(receipt.verified).toBe(false);
+    expect(await getActivityCardById(id, "it")).toBeNull();
+
+    auth.value = owner;
+    expect(await reviewEntryAction(creation.id, "approve")).toMatchObject({ ok: false });
+    expect(await bulkApproveAction([creation.id])).toMatchObject({ ok: true, message: "0 modifiche approvate." });
+    expect(await verifyPaymentAction(id, receipt.id)).toMatchObject({ ok: true });
+    expect(await getActivityCardById(id, "it")).toBeNull();
+    expect(await reviewEntryAction(creation.id, "approve")).toMatchObject({ ok: true });
+    expect(await getActivityCardById(id, "it")).toMatchObject({ id, partner: true });
+
+    expect(await duplicateActivityAction(id)).toMatchObject({ ok: false });
+    await expect(duplicateActivityAction(id, {}, form(input, payment))).rejects.toThrow(/duplicated=1/);
+    const copy = await queryOne<{ id: number }>("SELECT id FROM activities WHERE name = $1", [`${input.name} (copia)`]);
+    expect((await getActivitySponsorship(copy!.id, today)).payments).toMatchObject([{ verified: true, amount_cents: 92550 }]);
+  });
+
+  it("keeps generic listings visible and enforces payment when classifying a generic or public place as commercial", async () => {
+    auth.value = owner;
+    // The fixture has active legacy coverage for 2, expired coverage for 4.
+    const generic = await listActivities({ classification: "unclassified" });
+    expect(generic.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 2, published: true }), expect.objectContaining({ id: 4, published: true }),
+    ]));
+    expect((await getActivityCardById(4, "it"))?.kind).toBeNull();
+    for (const [id, eligible] of [[2, true], [4, false]] as const) {
+      const row = (await getActivity(id))!;
+      expect(await saveActivityAction(id, {}, form({ ...formInput, name: row.name, kind: "hotel" }))).toMatchObject({ ok: eligible });
+      expect((await getActivity(id))?.kind).toBe(eligible ? "hotel" : null);
+      expect((await getActivity(id))?.published).toBe(true);
+    }
+
+    const place = { ...formInput, name: "Parco sul Belvedere", kind: "park" };
+    const id = await newActivity(place);
+    const business = { ...place, kind: "wellness" };
+    expect(await saveActivityAction(id, {}, form(business))).toMatchObject({ ok: false });
+    expect((await getActivitySponsorship(id, today)).payments).toEqual([]);
+    auth.value = employee;
+    expect(await saveActivityAction(id, {}, form(business, payment))).toMatchObject({ ok: true });
+    expect((await getActivity(id))?.kind).toBe("wellness");
+    const [receipt] = (await getActivitySponsorship(id, today)).payments;
+    expect(receipt.verified).toBe(false);
+
+    // Reclassifying away and back still requires a verified active payment.
+    expect(await saveActivityAction(id, {}, form(place))).toMatchObject({ ok: true });
+    expect(await saveActivityAction(id, {}, form(business))).toMatchObject({ ok: false });
+    auth.value = owner;
+    expect(await verifyPaymentAction(id, receipt.id)).toMatchObject({ ok: true });
+    expect(await saveActivityAction(id, {}, form(business))).toMatchObject({ ok: true });
+  });
+
 });

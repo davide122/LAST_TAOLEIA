@@ -167,6 +167,7 @@ describe("admin data", () => {
     const input = ActivityInput.parse({
       name: "Museo di prova",
       category: "Musei",
+      kind: "museum",
       images: [
         { url: "https://example.com/a.jpg", description: "Facciata", is_main: false },
         { url: "https://example.com/b.jpg", description: "Ingresso", is_main: false },
@@ -312,6 +313,7 @@ describe("backoffice operations", () => {
     const { addActivityPayment, updateActivityPayment, deleteActivityPayment, getActivitySponsorship, PaymentInput } = await import("./admin/sponsorship");
     const { dateInRome } = await import("./sponsorship/dates");
     const actor = { userId: 1, email: "audit@example.test" };
+    await query("UPDATE activities SET kind = $2 WHERE id = $1", [1, "monument"]);
     const id = await duplicateActivity(1, actor);
     const today = dateInRome();
     const raw = { amount: "12,34", paid_at: today, period_start: today, period_end: today, notes: "Nota riservata" };

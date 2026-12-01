@@ -3,7 +3,9 @@ import { cache } from "react";
 import { z } from "zod";
 import { query, queryOne, type Tx } from "../db";
 import type { StaffSession } from "../auth/guard";
-import { readActivityImages, replaceActivityImages } from "./activities";
+import { isCommercialPlace, type PlaceAttributes, type PlaceKind } from "@/lib/place-kinds";
+import { hasVerifiedPayment } from "./sponsorship";
+import { ActivityPaymentError, readActivityImages, replaceActivityImages, requireActivityPayment } from "./activities";
 import { auditCollection, auditedTransaction } from "./audit";
 
 export const AuditId = z.string().regex(/^[1-9]\d{0,18}$/).refine((id) => id.length < 19 || id <= "9223372036854775807");
@@ -34,11 +36,16 @@ export const countPendingReview = cache(async () => (
 export async function listPendingReview(before?: string) {
   const entries = await query<AuditEntry & { activity_id: number | null; subject_name: string | null }>(
     `SELECT ${AUDIT_ENTRY_COLUMNS}, a.id AS activity_id,
-            COALESCE(a.name, i.title, k.keyword, CASE WHEN l.entity = 'category' THEN l.subject_key END) AS subject_name
+            COALESCE(e.title, o.title, s.name, a.name, i.title, k.keyword,
+                     CASE WHEN l.entity = 'category' THEN l.subject_key END) AS subject_name
        FROM admin_audit_log l
        LEFT JOIN users u ON u.id = l.actor_id
        LEFT JOIN activity_payments p ON l.entity = 'payment' AND p.id = l.entity_id
-       LEFT JOIN activities a ON a.id = CASE WHEN l.entity = 'activity' THEN l.entity_id ELSE p.activity_id END
+       LEFT JOIN activity_offers o ON l.entity = 'offer' AND o.id = l.entity_id
+       LEFT JOIN taormina_events e ON l.entity = 'event' AND e.id = l.entity_id
+       LEFT JOIN traffic_sources s ON l.entity = 'source' AND s.id = l.entity_id
+       LEFT JOIN activities a ON a.id = CASE WHEN l.entity = 'activity' THEN l.entity_id
+                                            WHEN l.entity = 'offer' THEN o.activity_id ELSE p.activity_id END
        LEFT JOIN itineraries i ON l.entity = 'itinerary' AND i.id = l.entity_id
        LEFT JOIN keywords k ON l.entity = 'keyword' AND k.id = l.entity_id
       WHERE ${pending} AND ($1::bigint IS NULL OR l.id < $1)
@@ -94,6 +101,15 @@ const restorationRules: Record<string, { fields: string[]; where: string }> = {
     fields: ["title", "description", "cover_image", "published", "audience", "duration_label"],
     where: "target.id = $1 AND $2::text IS NULL",
   },
+  taormina_events: {
+    fields: ["title", "description", "category", "starts_at", "ends_at", "venue_name", "activity_id", "address",
+      "latitude", "longitude", "image_url", "ticket_url", "price_label", "published", "sponsored", "translations"],
+    where: "target.id = $1 AND $2::text IS NULL",
+  },
+  activity_offers: {
+    fields: ["title", "description", "code", "valid_from", "valid_to", "max_redemptions", "active", "translations"],
+    where: "target.id = $1 AND $2::text IS NULL",
+  },
   keywords: {
     fields: ["keyword", "category"], where: "target.id = $1 AND $2::text IS NULL",
   },
@@ -138,8 +154,29 @@ function isNewTranslation(entry: AuditEntry): entry is AuditEntry & { source_tab
   return entry.action === "create" && entry.source_table !== null && Object.hasOwn(translationTables, entry.source_table);
 }
 
+const editorialCreations = {
+  taormina_events: "",
+  activity_offers: "AND target.redemptions = 0",
+  traffic_sources: "AND NOT EXISTS (SELECT 1 FROM conversations WHERE source = target.slug)",
+};
+
+function isEditorialCreation(entry: AuditEntry): entry is AuditEntry & { source_table: keyof typeof editorialCreations } {
+  return entry.action === "create" && entry.source_table !== null && Object.hasOwn(editorialCreations, entry.source_table);
+}
+
+async function undoEditorialCreation(tx: Tx, entry: AuditEntry & { source_table: keyof typeof editorialCreations }) {
+  const table = entry.source_table;
+  const rows = await tx.query(
+    `DELETE FROM ${table} AS target
+      WHERE target.id = $1 AND audit_safe_row(to_jsonb(target)) = $2::jsonb ${editorialCreations[table]}
+      RETURNING id`,
+    [entry.entity_id, JSON.stringify(entry.changes)],
+  );
+  if (!rows.length) throw new ReviewError("L’elemento è stato modificato, rimosso o già utilizzato.");
+}
+
 export function canUndo(entry: AuditEntry) {
-  return isNewActivity(entry) || isNewPayment(entry) || isImageChange(entry) || isNewTranslation(entry) || reversibleFields(entry).length > 0;
+  return isNewActivity(entry) || isNewPayment(entry) || isEditorialCreation(entry) || isImageChange(entry) || isNewTranslation(entry) || reversibleFields(entry).length > 0;
 }
 
 async function undoImages(tx: Tx, entry: AuditEntry) {
@@ -173,6 +210,24 @@ async function restoreFields(tx: Tx, entry: AuditEntry, textOnly: boolean) {
   const diff = entry.changes as Record<string, { before: unknown; after: unknown }>;
   const before = Object.fromEntries(fields.map((field) => [field, diff[field].before]));
   const after = Object.fromEntries(fields.map((field) => [field, diff[field].after]));
+  if (table === "activities" && fields.some((field) => field === "kind" || field === "attributes")) {
+    const [current] = await tx.query<{ kind: PlaceKind | null; attributes: PlaceAttributes }>(
+      "SELECT kind, attributes FROM activities WHERE id = $1 FOR UPDATE", [entry.entity_id],
+    );
+    if (current) {
+      const kind = Object.hasOwn(before, "kind") ? before.kind as PlaceKind | null : current.kind;
+      const attributes = Object.hasOwn(before, "attributes") ? before.attributes as PlaceAttributes : current.attributes;
+      // A restore may also return a previously generic activity to its original state.
+      if (isCommercialPlace(kind, attributes)) {
+        try {
+          await requireActivityPayment(tx, entry.entity_id, { kind, attributes }, current);
+        } catch (error) {
+          if (error instanceof ActivityPaymentError) throw new ReviewError(error.message);
+          throw error;
+        }
+      }
+    }
+  }
   // Compare each top-level value exactly, including nested attributes. PostgreSQL rechecks
   // the condition after waiting for a concurrent update of the same row.
   const compared = textOnly ? fields : [...new Set([...fields, ...coupledFields(table, fields)])];
@@ -198,8 +253,10 @@ async function restoreFields(tx: Tx, entry: AuditEntry, textOnly: boolean) {
 }
 
 function coupledFields(table: string, fields: string[]) {
-  if (table !== "activities") return [];
-  return [["kind", "attributes"], ["google_maps_url", "latitude", "longitude"]]
+  const groups = table === "activities" ? [["kind", "attributes"], ["google_maps_url", "latitude", "longitude"]]
+    : table === "taormina_events" ? [["starts_at", "ends_at"], ["latitude", "longitude"], ["title", "description", "translations"]]
+    : table === "activity_offers" ? [["valid_from", "valid_to"], ["title", "description", "translations"]] : [];
+  return groups
     .filter((group) => group.some((field) => fields.includes(field))).flat();
 }
 
@@ -249,6 +306,13 @@ export async function verifyPendingPayment(actor: StaffSession, activityId: numb
   });
 }
 
+async function canPublishActivity(tx: Tx, id: number) {
+  const [activity] = await tx.query<{ kind: PlaceKind | null; attributes: PlaceAttributes }>(
+    "SELECT kind, attributes FROM activities WHERE id = $1 FOR UPDATE", [id],
+  );
+  return !activity || !isCommercialPlace(activity.kind, activity.attributes) || await hasVerifiedPayment(id, null, tx);
+}
+
 export async function reviewChanges(actor: StaffSession, ids: string[], decision: "approve" | "undo", bulk = false) {
   return auditedTransaction(actor, async (tx) => {
     const entries = await tx.query<AuditEntry>(
@@ -260,12 +324,20 @@ export async function reviewChanges(actor: StaffSession, ids: string[], decision
     for (const entry of entries) {
       if (bulk && entry.entity === "payment") continue;
       if (decision === "approve") {
-        if (isNewActivity(entry)) await tx.query("UPDATE activities SET published = true WHERE id = $1 AND NOT published", [entry.entity_id]);
+        if (isNewActivity(entry)) {
+          if (!await canPublishActivity(tx, entry.entity_id)) {
+            if (bulk) continue;
+            throw new ReviewError("Verifica il pagamento prima di pubblicare l’attività commerciale.");
+          }
+          await tx.query("UPDATE activities SET published = true WHERE id = $1 AND NOT published", [entry.entity_id]);
+        }
         if (isNewPayment(entry)) await verifyPayment(tx, entry.entity_id, actor.userId);
       } else if (isNewActivity(entry)) {
         await tx.query("UPDATE activities SET published = false WHERE id = $1 AND published", [entry.entity_id]);
       } else if (isNewPayment(entry)) {
         await tx.query("DELETE FROM activity_payments WHERE id = $1 AND verification_required AND verified_at IS NULL", [entry.entity_id]);
+      } else if (isEditorialCreation(entry)) {
+        await undoEditorialCreation(tx, entry);
       } else if (isImageChange(entry)) {
         await undoImages(tx, entry);
       } else if (isNewTranslation(entry)) {
@@ -294,6 +366,7 @@ export async function listArchivedDrafts() {
 
 export async function publishArchivedDraft(actor: StaffSession, activityId: number) {
   return auditedTransaction(actor, async (tx) => {
+    if (!await canPublishActivity(tx, activityId)) throw new ReviewError("Verifica il pagamento prima di pubblicare l’attività commerciale.");
     const rows = await tx.query(
       `UPDATE activities a SET published = true
         WHERE a.id = $1 AND NOT a.published AND EXISTS (

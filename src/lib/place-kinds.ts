@@ -51,6 +51,7 @@ export const standardFields = {
 } as const;
 type StandardField = keyof typeof standardFields;
 type PlaceKindDefinition = {
+  commercial: boolean;
   label: Localized;
   icon: string;
   group: "food" | "leisure" | "stay" | "sights";
@@ -62,13 +63,13 @@ const visit = ["opening_hours", "ticket_info"] as const;
 const food = ["opening_hours", "prices", "menu", "specialties", "offers"] as const;
 
 export const PLACE_KINDS = {
-  monument: { label: label("Monumento", "Monument", "Monument", "Monumento", "Denkmal"), icon: "monument", group: "sights",
+  monument: { commercial: false, label: label("Monumento", "Monument", "Monument", "Monumento", "Denkmal"), icon: "monument", group: "sights",
     standard: visit, fields: { era, duration, accessibility, photography, history }, category: /monument|archeolog|sit[oi] storic|teatr|palazz/ },
-  church: { label: label("Chiesa", "Church", "Église", "Iglesia", "Kirche"), icon: "church", group: "sights",
+  church: { commercial: false, label: label("Chiesa", "Church", "Église", "Iglesia", "Kirche"), icon: "church", group: "sights",
     standard: visit, fields: { era, accessibility, photography, history }, category: /chies|cattedral|culto|duomo/ },
-  museum: { label: label("Museo", "Museum", "Musée", "Museo", "Museum"), icon: "museum", group: "sights",
+  museum: { commercial: false, label: label("Museo", "Museum", "Musée", "Museo", "Museum"), icon: "museum", group: "sights",
     standard: visit, fields: { duration, accessibility, photography }, category: /muse[oi]|galleri|mostr/ },
-  beach: { label: label("Spiaggia", "Beach", "Plage", "Playa", "Strand"), icon: "beach", group: "leisure",
+  beach: { commercial: false, label: label("Spiaggia", "Beach", "Plage", "Playa", "Strand"), icon: "beach", group: "leisure",
     standard: ["opening_hours", "prices"], fields: {
       beach_type: choice(label("Tipo di spiaggia", "Beach type", "Type de plage", "Tipo de playa", "Strandtyp"), {
         free: label("Libera", "Public", "Publique", "Pública", "Öffentlich"),
@@ -79,30 +80,38 @@ export const PLACE_KINDS = {
         showers: label("Docce", "Showers", "Douches", "Duchas", "Duschen"),
         toilets: label("Bagni", "Toilets", "Toilettes", "Baños", "Toiletten"),
       }, true), access, accessibility,
-    }, category: /spiagg|\blid[oi]\b|balnear/ },
-  viewpoint: { label: label("Belvedere", "Viewpoint", "Point de vue", "Mirador", "Aussichtspunkt"), icon: "viewpoint", group: "sights",
+    }, category: /spiagg/ },
+  viewpoint: { commercial: false, label: label("Belvedere", "Viewpoint", "Point de vue", "Mirador", "Aussichtspunkt"), icon: "viewpoint", group: "sights",
     standard: ["opening_hours"], fields: { access, accessibility }, category: /belveder|panoram/ },
-  restaurant: { label: label("Ristorante", "Restaurant", "Restaurant", "Restaurante", "Restaurant"), icon: "restaurant", group: "food",
+  restaurant: { commercial: true, label: label("Ristorante", "Restaurant", "Restaurant", "Restaurante", "Restaurant"), icon: "restaurant", group: "food",
     standard: food, fields: { cuisine, price_range, dietary_options, accessibility }, category: /ristorant|trattori|osteri|pizzeri|gastronom/ },
-  bar: { label: label("Bar", "Bar", "Bar", "Bar", "Bar"), icon: "bar", group: "food",
+  bar: { commercial: true, label: label("Bar", "Bar", "Bar", "Bar", "Bar"), icon: "bar", group: "food",
     standard: food, fields: { price_range, dietary_options, accessibility }, category: /\bbar\b|caffe|aperitiv|\bpub\b/ },
-  hotel: { label: label("Hotel", "Hotel", "Hôtel", "Hotel", "Hotel"), icon: "hotel", group: "stay",
+  hotel: { commercial: true, label: label("Hotel", "Hotel", "Hôtel", "Hotel", "Hotel"), icon: "hotel", group: "stay",
     standard: ["prices", "offers"], fields: {
       stars: number(label("Stelle", "Stars", "Étoiles", "Estrellas", "Sterne"), 1, 5),
       check_in: { label: label("Check-in", "Check-in", "Arrivée", "Entrada", "Check-in"), input: "time", schema: clock },
       check_out: { label: label("Check-out", "Check-out", "Départ", "Salida", "Check-out"), input: "time", schema: clock },
       accessibility,
     }, category: /hotel|alberg|resort|affittacamer|b\s*&\s*b|alloggi/ },
-  tour: { label: label("Tour", "Tour", "Visite guidée", "Visita guiada", "Führung"), icon: "tour", group: "leisure",
+  tour: { commercial: true, label: label("Tour", "Tour", "Visite guidée", "Visita guiada", "Führung"), icon: "tour", group: "leisure",
     standard: ["opening_hours", "ticket_info", "prices", "offers"], fields: {
       duration, meeting_point: translated(label("Punto di ritrovo", "Meeting point", "Point de rendez-vous", "Punto de encuentro", "Treffpunkt")),
       languages: choice(label("Lingue", "Languages", "Langues", "Idiomas", "Sprachen"),
         Object.fromEntries(LANGUAGES.map((lang) => [lang, label(...localizedLanguageName(lang))])), true),
       accessibility,
     }, category: /\btour\b|escursion|visite guidat/ },
-  shop: { label: label("Negozio", "Shop", "Boutique", "Tienda", "Geschäft"), icon: "shop", group: "leisure",
+  shop: { commercial: true, label: label("Negozio", "Shop", "Boutique", "Tienda", "Geschäft"), icon: "shop", group: "leisure",
     standard: ["opening_hours", "specialties", "offers"], fields: { accessibility }, category: /negoz|shopping|artigian|boutique|souvenir/ },
-  event: { label: label("Evento", "Event", "Événement", "Evento", "Veranstaltung"), icon: "event", group: "leisure",
+  park: { commercial: false, label: label("Parco", "Park", "Parc", "Parque", "Park"), icon: "park", group: "sights",
+    standard: visit, fields: { accessibility }, category: /parc[oh]|giardin|garden/ },
+  wellness: { commercial: true, label: label("Benessere", "Wellness", "Bien-être", "Bienestar", "Wellness"), icon: "wellness", group: "leisure",
+    standard: ["opening_hours", "prices", "offers"], fields: { accessibility }, category: /benessere|wellness|\bspa\b|term[ei]/ },
+  beach_club: { commercial: true, label: label("Lido attrezzato", "Beach club", "Plage aménagée", "Club de playa", "Strandbad"), icon: "beach", group: "leisure",
+    standard: ["opening_hours", "prices", "offers"], fields: { access, accessibility }, category: /\blid[oi]\b|balnear/ },
+  other_business: { commercial: true, label: label("Altra attività commerciale", "Other business", "Autre commerce", "Otro negocio", "Sonstiger Betrieb"), icon: "shop", group: "leisure",
+    standard: ["opening_hours", "prices", "offers"], fields: { accessibility }, category: /\b(?:aziend|servizi|noleggi)/ },
+  event: { commercial: false, label: label("Evento", "Event", "Événement", "Evento", "Veranstaltung"), icon: "event", group: "leisure",
     standard: ["opening_hours", "ticket_info", "prices"], fields: { duration, accessibility }, category: /event|festival|concert|spettacol/ },
 } satisfies Record<string, PlaceKindDefinition>;
 
@@ -113,6 +122,11 @@ function localizedLanguageName(lang: Lang): [string, string, string, string, str
 
 export type PlaceKind = keyof typeof PLACE_KINDS;
 export const PlaceKindSchema = z.enum(Object.keys(PLACE_KINDS) as PlaceKind[]);
+/** A beach club may also be represented by the legacy beach subtype. */
+export function isCommercialPlace(kind: PlaceKind | null, attributes: PlaceAttributes = {}) {
+  return kind !== null && (PLACE_KINDS[kind]?.commercial === true || (kind === "beach" && attributes.beach_type === "lido"));
+}
+
 const bookingFields: Record<string, AttributeField> = {
   reservable: bool(label("Prenotabile", "Bookable", "Réservable", "Reservable", "Buchbar")),
   booking_email: { label: label("Email prenotazioni", "Booking email", "E-mail de réservation", "Correo de reservas", "Buchungs-E-Mail"),

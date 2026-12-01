@@ -16,14 +16,13 @@ async function seedDatabase() {
     // to prove it is idempotent.
     const files = (await readdir(path.join(root, "db/migrations"))).filter((f) => /^\d+_.+\.sql$/.test(f)).sort();
     for (const file of files) {
+      if (file === "005_staff_review.sql") {
+        await db.exec(await readFile(path.join(root, "test/fixtures/sponsorship-seed.sql"), "utf8"));
+      }
       const sql = await readFile(path.join(root, "db/migrations", file), "utf8");
       await db.exec(sql);
       await db.exec(sql);
     }
-    await db.exec(await readFile(path.join(root, "test/fixtures/sponsorship-seed.sql"), "utf8"));
-    const staffReview = await readFile(path.join(root, "db/migrations/005_staff_review.sql"), "utf8");
-    await db.exec(staffReview);
-    await db.exec(staffReview);
     return db;
   } catch (error) {
     await db.close();

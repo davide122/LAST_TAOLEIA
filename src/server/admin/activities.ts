@@ -3,14 +3,14 @@ import { verifyActivityUploads } from "../activities/cloudinary";
 import { auditCollection, auditedTransaction } from "./audit";
 import type { AdminSession } from "../auth/session";
 import { z } from "zod";
-import { attributeSchema, PLACE_KINDS, PlaceKindSchema, usesStandardField, type PlaceAttributes } from "@/lib/place-kinds";
+import { attributeSchema, isCommercialPlace, PLACE_KINDS, PlaceKindSchema, usesStandardField, type PlaceAttributes } from "@/lib/place-kinds";
 import { LANGUAGES, type Lang } from "@/lib/i18n";
 import { query, queryOne, type Tx } from "../db";
 import { translateFields } from "../ai/translate";
 import { resolveCoordinates } from "../activities/geo";
 import { listCategories as guideCategories } from "../activities/categories";
 import { dateInRome } from "../sponsorship/dates";
-import { EXPIRY_WINDOW_DAYS, SPONSORSHIP_DATES_SQL, insertActivityPayment, type PaymentInput, type SponsorshipDates, SponsorshipFilter } from "./sponsorship";
+import { EXPIRY_WINDOW_DAYS, SPONSORSHIP_DATES_SQL, hasVerifiedPayment, insertActivityPayment, type PaymentInput, type SponsorshipDates, SponsorshipFilter } from "./sponsorship";
 
 export type ActivityListItem = SponsorshipDates & {
   id: number;
@@ -44,6 +44,7 @@ export const ActivityListFilters = z.object({
   sponsorship: SponsorshipFilter.optional().catch(undefined),
   sort: z.enum(["name", "category", "updated", "sponsorship"]).catch("name"),
   completeness: z.literal("incomplete").optional().catch(undefined),
+  classification: z.literal("unclassified").optional().catch(undefined),
   publication: z.literal("draft").optional().catch(undefined),
   page: z.coerce.number().int().min(1).max(100_000).catch(1),
 });
@@ -65,6 +66,7 @@ export async function listActivities(opts: Partial<ListOptions>, showSponsorship
         WHERE ($2 = '' OR a.name ILIKE $2 OR a.address ILIKE $2)
           AND ($3 = '' OR a.category = $3)
           AND (NOT $11::boolean OR NOT a.published)
+          AND (NOT $12::boolean OR a.kind IS NULL)
           ${showSponsorship ? `AND ($4::text IS NULL
             OR ($4 = 'active' AND s.active_until IS NOT NULL)
             OR ($4 = 'expiring' AND s.active_until <= $1::date + $7::int)
@@ -104,9 +106,13 @@ export async function listActivities(opts: Partial<ListOptions>, showSponsorship
             CASE WHEN $8::boolean THEN (SELECT count(*)::int FROM filtered)
                  ELSE (SELECT count(*)::int FROM eligible) END AS total`,
     [dateInRome(), opts.q ? `%${opts.q}%` : "", opts.category ?? "", sponsorship ?? null, PAGE_SIZE,
-      (page - 1) * PAGE_SIZE, EXPIRY_WINDOW_DAYS, opts.completeness === "incomplete", translationLanguages, withoutHours, opts.publication === "draft"],
+      (page - 1) * PAGE_SIZE, EXPIRY_WINDOW_DAYS, opts.completeness === "incomplete", translationLanguages, withoutHours, opts.publication === "draft", opts.classification === "unclassified"],
   );
   return { items: result?.items ?? [], total: result?.total ?? 0, pageSize: PAGE_SIZE };
+}
+
+export function listActivityChoices() {
+  return query<{ id: number; name: string }>("SELECT id, name FROM activities ORDER BY name, id");
 }
 
 export async function searchAdminActivities(term: string) {
@@ -126,9 +132,31 @@ export async function changeActivityCategory(ids: number[], category: string, ac
   return rows.length;
 }
 
-export async function duplicateActivity(id: number, actor: AdminSession) {
+export class ActivityPaymentError extends Error {}
+
+type Classification = Pick<ActivityInput, "kind" | "attributes">;
+
+export async function requireActivityPayment(
+  tx: Tx, id: number | null, next: Classification, previous: Classification | null, payment?: PaymentInput,
+) {
+  if ((!previous || previous.kind) && !next.kind) throw new ActivityPaymentError("Scegli un tipo di luogo.");
+  const enteringCommerce = isCommercialPlace(next.kind, next.attributes)
+    && (!previous || !isCommercialPlace(previous.kind, previous.attributes));
+  if (previous && payment && !enteringCommerce) {
+    throw new ActivityPaymentError("Registra un pagamento in questo modulo quando passi a un tipo commerciale.");
+  }
+  if (!enteringCommerce) return;
+  if (payment && Number.isInteger(payment.amount) && payment.amount > 0 && payment.plan?.trim()) return;
+  if (id !== null && await hasVerifiedPayment(id, dateInRome(), tx)) return;
+  throw new ActivityPaymentError("Per un’attività commerciale registra un pagamento con importo, data, periodo e piano.");
+}
+
+export async function duplicateActivity(id: number, actor: AdminSession, payment?: PaymentInput) {
   const columns = [...COLUMNS.filter((c) => c !== "name"), "latitude", "longitude"];
   return auditedTransaction(actor, async (tx) => {
+    const [original] = await tx.query<Classification>("SELECT kind, attributes FROM activities WHERE id = $1 FOR SHARE", [id]);
+    if (!original) throw new ActivityPaymentError("Attività non trovata.");
+    await requireActivityPayment(tx, null, { ...original, kind: PlaceKindSchema.safeParse(original.kind).data ?? null }, null, payment);
     const [copy] = await tx.query<{ id: number }>(
       `INSERT INTO activities (name, ${columns.join(", ")}, published)
        SELECT left(name, 247) || ' (copia)', ${columns.join(", ")},
@@ -137,7 +165,8 @@ export async function duplicateActivity(id: number, actor: AdminSession) {
        RETURNING id`,
       [id],
     );
-    if (!copy) throw new Error("Attività non trovata.");
+    if (!copy) throw new ActivityPaymentError("Attività non trovata.");
+    if (payment) await insertActivityPayment(tx, copy.id, actor.userId, payment);
     await tx.query(
       `INSERT INTO activity_images (activity_id, image_url, thumbnail_url, description, is_main, cloudinary_public_id)
        SELECT $2, image_url, thumbnail_url, description, is_main, cloudinary_public_id FROM activity_images WHERE activity_id = $1 ORDER BY id`,
@@ -267,7 +296,7 @@ export async function replaceActivityImages(tx: Tx, id: number, images: StoredIm
 }
 
 export async function saveActivity(id: number | null, input: ActivityInput, actor?: AdminSession, payment?: PaymentInput): Promise<number> {
-  if (payment && (id !== null || !actor)) throw new Error("Pagamento consentito alla creazione.");
+  if (payment && !actor) throw new ActivityPaymentError("Accesso richiesto per registrare il pagamento.");
 
   const uploads = input.images.flatMap(({ cloudinary_public_id, url }) => cloudinary_public_id ? [{ cloudinary_public_id, url }] : []);
   if (uploads.length) {
@@ -303,6 +332,11 @@ export async function saveActivity(id: number | null, input: ActivityInput, acto
     ];
     let activityId: number;
     let previousImages: Awaited<ReturnType<typeof readActivityImages>> = [];
+    const [previous] = id === null ? [] : await tx.query<Classification>(
+      "SELECT kind, attributes FROM activities WHERE id = $1 FOR UPDATE", [id],
+    );
+    if (id !== null && !previous) throw new Error("not_found");
+    await requireActivityPayment(tx, id, input, previous ?? null, payment);
     if (id === null) {
       const rows = await tx.query<{ id: number }>(
         `INSERT INTO activities (${allColumns.join(", ")}, published)

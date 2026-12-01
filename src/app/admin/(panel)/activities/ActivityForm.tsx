@@ -7,7 +7,7 @@ import { Button, Field, inputClass, Panel } from "@/features/admin/ui";
 import { ActivityPreview } from "@/features/admin/ActivityPreview";
 import { useUnsavedChanges } from "@/features/admin/unsaved";
 import { imageUrl } from "@/lib/image-url";
-import { guessPlaceKind, PLACE_KINDS, placeFacts, standardFields, usesStandardField, type PlaceKind } from "@/lib/place-kinds";
+import { guessPlaceKind, isCommercialPlace, PLACE_KINDS, placeFacts, standardFields, usesStandardField, type PlaceKind } from "@/lib/place-kinds";
 import { PlaceAttributesFields } from "./PlaceAttributesFields";
 import { ImageUpload } from "./ImageUpload";
 import type { ActivityCard } from "@/lib/types";
@@ -28,17 +28,19 @@ export function ActivityForm({
   categories,
   action,
   uploadsEnabled,
-  creation,
+  paymentDefaults,
+  prefill,
 }: {
   initial?: ActivityRecord;
-  creation?: { today: string; defaultEnd: string; staff: boolean };
+  paymentDefaults: { today: string; defaultEnd: string; staff: boolean; hasActivePayment?: boolean };
+  prefill?: Pick<Values, "name" | "kind">;
   categories: string[];
   uploadsEnabled: boolean;
   action: (prev: ActionState, form: FormData) => Promise<ActionState>;
 }) {
   const [uploading, setUploading] = useState(false);
-  const [values, setValues] = useState<Values>(initial ?? EMPTY);
-  const [saved, setSaved] = useState(() => JSON.stringify(initial ?? EMPTY));
+  const [values, setValues] = useState<Values>(initial ?? { ...EMPTY, ...prefill });
+  const [saved, setSaved] = useState(() => JSON.stringify(initial ?? { ...EMPTY, ...prefill }));
   const revision = initial?.updated_at;
   const [lastRevision, setLastRevision] = useState(revision);
   if (revision !== lastRevision && initial) {
@@ -46,10 +48,11 @@ export function ActivityForm({
     setValues(initial);
     setSaved(JSON.stringify(initial));
   }
-  const [paidPartner, setPaidPartner] = useState(false);
+  const needsPayment = isCommercialPlace(values.kind, values.attributes)
+    && (!initial || (!isCommercialPlace(initial.kind, initial.attributes) && !paymentDefaults.hasActivePayment));
   const [payment, setPayment] = useState<PaymentValues>(() => ({
-    amount: "", plan: "", notes: "", paid_at: creation?.today ?? "",
-    period_start: creation?.today ?? "", period_end: creation?.defaultEnd ?? "",
+    amount: "", plan: "", notes: "", paid_at: paymentDefaults.today,
+    period_start: paymentDefaults.today, period_end: paymentDefaults.defaultEnd,
   }));
   const serialized = JSON.stringify(values);
   const [state, formAction, pending] = useActionState(async (previous: ActionState, form: FormData) => {
@@ -57,7 +60,7 @@ export function ActivityForm({
     if (outcome.ok) setSaved(String(form.get("payload")));
     return outcome;
   }, initialState);
-  const dirty = saved !== serialized || paidPartner;
+  const dirty = saved !== serialized;
   useUnsavedChanges(dirty);
   const suggested = !values.kind && guessPlaceKind(values.category);
   const card: ActivityCard = {
@@ -106,12 +109,12 @@ export function ActivityForm({
                   </datalist>
                 </Field>
                 <Field label="Tipo di luogo" hint={suggested ? `Suggerito dalla categoria: ${PLACE_KINDS[suggested].label.it}` : undefined} error={err("kind")}>
-                  <select className={inputClass} value={values.kind ?? ""} onChange={(event) => {
+                  <select className={inputClass} required={!initial || initial.kind !== null} value={values.kind ?? ""} onChange={(event) => {
                     const kind = (event.target.value || null) as PlaceKind | null;
                     setValues((v) => ({ ...v, kind }));
                   }}>
-                    <option value="">Generico</option>
-                    {Object.entries(PLACE_KINDS).map(([kind, info]) => <option key={kind} value={kind}>{info.label.it}</option>)}
+                    <option value="">{initial?.kind === null ? "Da classificare" : "Scegli un tipo"}</option>
+                    {Object.entries(PLACE_KINDS).filter(([, info]) => !prefill || info.commercial).map(([kind, info]) => <option key={kind} value={kind}>{info.label.it}</option>)}
                   </select>
                 </Field>
                 <Field label="Email del referente" hint="Uso interno, non mostrata ai visitatori" error={err("email")}>
@@ -226,17 +229,10 @@ export function ActivityForm({
             )}
           </Panel></div>
 
-          {creation && <Panel title="Partner pagante">
-            <label className="flex items-center gap-3 text-sm font-medium">
-              <input type="checkbox" role="switch" name="partner_paid" checked={paidPartner}
-                onChange={(event) => setPaidPartner(event.target.checked)} />
-              L’attività ha pagato per essere in guida
-            </label>
-            {paidPartner && <div className="mt-4">
-              {creation.staff && <p className="mb-3 text-sm text-lagoon-700">L’amministratore verificherà il pagamento dopo il salvataggio.</p>}
-              <PaymentFields values={payment} requiredDetails errors={state.fieldErrors}
-                onChange={(name, value) => setPayment((current) => ({ ...current, [name]: value }))} />
-            </div>}
+          {needsPayment && <Panel title="Pagamento per l’inserimento in guida">
+            {paymentDefaults.staff && <p className="mb-3 text-sm text-lagoon-700">L’amministratore verificherà il pagamento dopo il salvataggio.</p>}
+            <PaymentFields values={payment} requiredDetails errors={state.fieldErrors}
+              onChange={(name, value) => setPayment((current) => ({ ...current, [name]: value }))} />
           </Panel>}
 
           <div className="sticky bottom-2 z-10 flex justify-end sm:bottom-4">
