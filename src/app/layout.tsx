@@ -1,11 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import { Fraunces, Inter } from "next/font/google";
 import "./globals.css";
+import { siteUrl } from "@/lib/site";
 
 const fraunces = Fraunces({ variable: "--font-fraunces", subsets: ["latin"], display: "swap" });
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
+  // Absolute URLs for share previews (og:image) in production.
+  metadataBase: new URL(siteUrl()),
   title: "Taoleia · Your concierge in Taormina",
   description:
     "Taoleia is the virtual concierge of That's Taormina: ask by voice or text about places, food, beaches, history and events in Taormina.",
