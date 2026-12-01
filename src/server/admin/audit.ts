@@ -3,17 +3,19 @@ import { z } from "zod";
 import { query, transaction, type Tx } from "../db";
 import type { AdminSession } from "../auth/session";
 
-export function auditedTransaction<T>(actor: AdminSession | undefined, fn: (tx: Tx) => Promise<T>) {
+export function auditedTransaction<T>(actor: (AdminSession & { role?: "admin" | "editor" }) | undefined, fn: (tx: Tx) => Promise<T>) {
   return transaction(async (tx) => {
-    if (actor) await tx.query("SELECT set_config('taoleia.actor_id', $1, true), set_config('taoleia.actor_email', $2, true)", [
-      String(actor.userId), actor.email,
-    ]);
+    if (actor) await tx.query(
+      `SELECT set_config('taoleia.actor_id', $1, true), set_config('taoleia.actor_email', $2, true),
+              set_config('taoleia.actor_role', COALESCE($3, (SELECT role FROM users WHERE id = $1::text::int), 'admin'), true)`,
+      [String(actor.userId), actor.email, actor.role ?? null],
+    );
     return fn(tx);
   });
 }
 
 export const AuditFilters = z.object({
-  entity: z.enum(["activity", "payment", "itinerary", "keyword", "admin", "partner_user"]).optional().catch(undefined),
+  entity: z.enum(["activity", "payment", "itinerary", "keyword", "admin", "partner_user", "category"]).optional().catch(undefined),
   action: z.enum(["create", "update", "delete"]).optional().catch(undefined),
   who: z.string().trim().max(254).catch(""),
   before: z.string().regex(/^\d{1,18}$/).catch(""),
