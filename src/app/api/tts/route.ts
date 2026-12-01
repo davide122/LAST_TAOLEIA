@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { toLang } from "@/lib/i18n";
 import { synthesize, TtsError } from "@/server/tts";
-import { clientIp, isSameOrigin, rateLimit, RULES } from "@/server/rate-limit";
+import { clientIp, isSameOrigin, rateLimitGlobal, RULES } from "@/server/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -18,7 +18,7 @@ const Body = z.object({
 export async function POST(req: Request) {
   if (!isSameOrigin(req)) return Response.json({ error: "forbidden" }, { status: 403 });
 
-  const limit = rateLimit(`tts:${clientIp(req)}`, RULES.tts);
+  const limit = await rateLimitGlobal(`tts:${clientIp(req)}`, RULES.tts);
   if (!limit.ok) {
     return Response.json(
       { error: "rate_limited" },

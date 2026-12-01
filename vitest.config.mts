@@ -13,5 +13,7 @@ export default defineConfig({
     setupFiles: ["test/setup.ts"],
     // Keep the in-memory Postgres instances from competing for resources.
     fileParallelism: false,
+    // bcrypt at production cost (12) is slow on purpose; tests hashing several passwords need headroom.
+    testTimeout: 20_000,
   },
 });

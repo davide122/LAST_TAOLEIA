@@ -16,6 +16,8 @@ export async function ensureConversation(opts: {
   responseId: string;
   lang: Lang;
   userAgent: string | null;
+  /** Where the visitor came from (?src= of a QR code or totem), already validated. */
+  source?: string | null;
 }): Promise<number | null> {
   try {
     const existing = await queryOne<{ id: number }>(
@@ -32,9 +34,9 @@ export async function ensureConversation(opts: {
     }
     // ip_address is deliberately not stored: it is personal data we do not need.
     const created = await queryOne<{ id: number }>(
-      `INSERT INTO conversations (thread_id, language, session_id, user_agent, status)
-       VALUES ($1, $2, $3, $4, 'active') RETURNING id`,
-      [opts.responseId, opts.lang, opts.sessionId, opts.userAgent?.slice(0, 500) ?? null],
+      `INSERT INTO conversations (thread_id, language, session_id, user_agent, status, source)
+       VALUES ($1, $2, $3, $4, 'active', $5) RETURNING id`,
+      [opts.responseId, opts.lang, opts.sessionId, opts.userAgent?.slice(0, 500) ?? null, opts.source ?? null],
     );
     return created?.id ?? null;
   } catch (err) {

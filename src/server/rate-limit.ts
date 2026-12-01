@@ -44,6 +44,36 @@ function sweep(now: number) {
   }
 }
 
+/**
+ * Global limit shared by every server instance, for the endpoints that spend
+ * money (chat, voice) or send email. Uses Upstash Redis over REST when
+ * UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN are set; otherwise, or
+ * if Redis does not answer within 500 ms, falls back to the per-instance
+ * limiter above, so visitors are never blocked by an outage of the limiter.
+ */
+export async function rateLimitGlobal(key: string, rule: RateLimitRule): Promise<{ ok: boolean; retryAfterSeconds: number }> {
+  const url = process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (!url || !token) return rateLimit(key, rule);
+  const redisKey = `rl:${key}`;
+  try {
+    const res = await fetch(`${url.replace(/\/+$/, "")}/pipeline`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      // Fixed window: count, start the window on the first hit, read the time left.
+      body: JSON.stringify([["INCR", redisKey], ["PEXPIRE", redisKey, String(rule.windowMs), "NX"], ["PTTL", redisKey]]),
+      signal: AbortSignal.timeout(500),
+    });
+    if (!res.ok) throw new Error(`Upstash ${res.status}`);
+    const [count, , ttl] = ((await res.json()) as { result: number }[]).map((r) => r.result);
+    if (count! > rule.limit) return { ok: false, retryAfterSeconds: Math.max(1, Math.ceil(ttl! / 1000)) };
+    return { ok: true, retryAfterSeconds: 0 };
+  } catch (err) {
+    console.warn("[rate-limit] global store unavailable, using per-instance limit", (err as Error).message);
+    return rateLimit(key, rule);
+  }
+}
+
 export function clientIp(req: Request): string {
   const forwarded = req.headers.get("x-forwarded-for");
   if (forwarded) return forwarded.split(",")[0]!.trim();

@@ -63,6 +63,8 @@ type Dict = {
   readLess: string;
   photo: string;
   directions: string;
+  partner: string;
+  bookingSent: (place: string) => string;
 };
 
 export const STRINGS: Record<Lang, Dict> = {
@@ -102,6 +104,8 @@ export const STRINGS: Record<Lang, Dict> = {
     readLess: "Mostra meno",
     photo: "Foto",
     directions: "Indicazioni",
+    partner: "Partner",
+    bookingSent: (p) => `Richiesta inviata a ${p}: riceverai la conferma via email.`,
   },
   en: {
     welcome:
@@ -139,6 +143,8 @@ export const STRINGS: Record<Lang, Dict> = {
     readLess: "Show less",
     photo: "Photo",
     directions: "Directions",
+    partner: "Partner",
+    bookingSent: (p) => `Request sent to ${p}: you will get the confirmation by email.`,
   },
   fr: {
     welcome:
@@ -176,6 +182,8 @@ export const STRINGS: Record<Lang, Dict> = {
     readLess: "Réduire",
     photo: "Photo",
     directions: "Itinéraire",
+    partner: "Partenaire",
+    bookingSent: (p) => `Demande envoyée à ${p} : tu recevras la confirmation par email.`,
   },
   es: {
     welcome:
@@ -213,6 +221,8 @@ export const STRINGS: Record<Lang, Dict> = {
     readLess: "Mostrar menos",
     photo: "Foto",
     directions: "Cómo llegar",
+    partner: "Socio",
+    bookingSent: (p) => `Solicitud enviada a ${p}: recibirás la confirmación por email.`,
   },
   de: {
     welcome:
@@ -250,6 +260,8 @@ export const STRINGS: Record<Lang, Dict> = {
     readLess: "Weniger",
     photo: "Foto",
     directions: "Route",
+    partner: "Partner",
+    bookingSent: (p) => `Anfrage an ${p} gesendet: Du erhältst die Bestätigung per E-Mail.`,
   },
 };
 

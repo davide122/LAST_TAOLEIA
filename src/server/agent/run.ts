@@ -7,6 +7,7 @@ import { searchActivity, suggestPlaces } from "../activities/search";
 import { getPublishedItinerary, suggestItineraries } from "../itineraries/public";
 import { getReservableActivity } from "../bookings/repository";
 import { buildInstructions } from "./prompt";
+import { momentInTaormina } from "../context/now";
 
 const TOOLS = [
   {
@@ -91,7 +92,8 @@ export async function runAgentTurn(opts: {
   callbacks: AgentCallbacks;
 }): Promise<{ responseId: string; text: string }> {
   const { apiKey, model, baseUrl } = openAiConfig();
-  const instructions = buildInstructions(opts.lang);
+  // Time of day and weather, so suggestions fit the moment.
+  const instructions = buildInstructions(opts.lang, await momentInTaormina());
 
   let previousResponseId = opts.previousResponseId;
   let input: unknown[] = [{ role: "user", content: opts.message }];

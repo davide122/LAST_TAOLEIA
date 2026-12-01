@@ -34,11 +34,14 @@ export function ActivityCardView(props: Props) {
           )}
           <span className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent" />
           <span className="absolute inset-x-0 bottom-0 p-4 text-sand-50">
-            {card.category && (
-              <span className="block truncate text-[11px] font-semibold uppercase tracking-[0.18em] text-terracotta-400">
-                {firstCategory(card.category)}
-              </span>
-            )}
+            <span className="flex items-center gap-2">
+              {card.category && (
+                <span className="truncate text-[11px] font-semibold uppercase tracking-[0.18em] text-terracotta-400">
+                  {firstCategory(card.category)}
+                </span>
+              )}
+              {card.partner && <PartnerBadge label={t.partner} />}
+            </span>
             <span className="block font-display text-2xl leading-tight drop-shadow">{card.name}</span>
           </span>
           {card.images.length > 1 && (
@@ -96,7 +99,9 @@ function PlaceSheet({ card, guidePlaying, guideLoading, onToggleGuide, onClose }
     [t.offers, card.offers],
     [t.menu, card.menu],
   ];
-  const filled = details.filter((d): d is [string, string] => Boolean(d[1]?.trim()));
+  // Kind-specific facts (era, visit length, beach services...) come first, already localized.
+  const facts: [string, string][] = (card.facts ?? []).map((f) => [f.label, f.value]);
+  const filled = [...facts, ...details.filter((d): d is [string, string] => Boolean(d[1]?.trim()))];
   const long = (card.description?.length ?? 0) > 280;
 
   return createPortal(
@@ -145,9 +150,12 @@ function PlaceSheet({ card, guidePlaying, guideLoading, onToggleGuide, onClose }
 
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-5 pb-6">
           <header>
-            {card.category && (
-              <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-terracotta-600">{firstCategory(card.category)}</p>
-            )}
+            <div className="flex items-center gap-2">
+              {card.category && (
+                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-terracotta-600">{firstCategory(card.category)}</p>
+              )}
+              {card.partner && <PartnerBadge label={t.partner} dark />}
+            </div>
             <h2 className="font-display text-3xl leading-tight">{card.name}</h2>
             {card.address && <p className="mt-1 text-sm text-lagoon-700/80">{card.address}</p>}
           </header>
@@ -171,8 +179,8 @@ function PlaceSheet({ card, guidePlaying, guideLoading, onToggleGuide, onClose }
 
           {filled.length > 0 && (
             <dl className="grid gap-3 sm:grid-cols-2">
-              {filled.map(([label, value]) => (
-                <div key={label} className="rounded-2xl bg-sand-100 px-4 py-3">
+              {filled.map(([label, value], i) => (
+                <div key={`${i}-${label}`} className="rounded-2xl bg-sand-100 px-4 py-3">
                   <dt className="text-[11px] font-semibold uppercase tracking-wider text-lagoon-700/70">{label}</dt>
                   <dd className="mt-0.5 whitespace-pre-line text-sm">{value}</dd>
                 </div>
@@ -191,6 +199,19 @@ function PlaceSheet({ card, guidePlaying, guideLoading, onToggleGuide, onClose }
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** Discreet disclosure of a paid placement (shown only when enabled in the backoffice settings). */
+function PartnerBadge({ label, dark }: { label: string; dark?: boolean }) {
+  return (
+    <span
+      className={`rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+        dark ? "bg-lagoon-900/10 text-lagoon-800" : "bg-white/20 text-white backdrop-blur"
+      }`}
+    >
+      {label}
+    </span>
   );
 }
 

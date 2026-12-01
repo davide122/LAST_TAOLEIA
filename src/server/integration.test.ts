@@ -395,3 +395,21 @@ describe("backoffice operations", () => {
     }
   });
 });
+
+describe("business leads", () => {
+  it("saves a lead with consent and lists it", async () => {
+    const { saveLead, listLeads, LeadInput } = await import("./leads");
+    const lead = LeadInput.parse({
+      businessName: "Trattoria di prova", contactName: "Mario Rossi", email: "Mario@Example.com",
+      businessType: "restaurant", consent: true,
+    });
+    await saveLead(lead);
+    const [latest] = await listLeads();
+    expect(latest).toMatchObject({ business_name: "Trattoria di prova", email: "mario@example.com", status: "new" });
+  });
+
+  it("refuses a lead without consent", async () => {
+    const { LeadInput } = await import("./leads");
+    expect(LeadInput.safeParse({ businessName: "X bar", contactName: "Anna", email: "a@b.it", businessType: "bar", consent: false }).success).toBe(false);
+  });
+});

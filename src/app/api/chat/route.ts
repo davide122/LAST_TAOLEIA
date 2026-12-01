@@ -6,7 +6,7 @@ import { runAgentTurn } from "@/server/agent/run";
 import { detectLanguageSwitch } from "@/server/agent/prompt";
 import { directCard } from "@/server/agent/direct";
 import { ensureConversation, logMessages } from "@/server/conversations";
-import { clientIp, isSameOrigin, rateLimit, RULES } from "@/server/rate-limit";
+import { clientIp, isSameOrigin, rateLimitGlobal, RULES } from "@/server/rate-limit";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -18,6 +18,8 @@ const Body = z.object({
   responseId: z.string().regex(/^resp_[A-Za-z0-9]+$/).max(200).optional(),
   // What happened outside the model since its last reply (a card we opened directly).
   note: z.string().max(300).optional(),
+  // QR code / totem that brought the visitor (?src=). Slugs only.
+  source: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).optional(),
 });
 
 export async function POST(req: Request) {
@@ -26,7 +28,7 @@ export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return sse([{ type: "error", code: "bad_request" }, { type: "done" }]);
 
-  const limit = rateLimit(`chat:${clientIp(req)}`, RULES.chat);
+  const limit = await rateLimitGlobal(`chat:${clientIp(req)}`, RULES.chat);
   if (!limit.ok) return sse([{ type: "error", code: "rate_limited" }, { type: "done" }]);
 
   const { message } = parsed.data;
@@ -62,7 +64,7 @@ export async function POST(req: Request) {
           // The model's conversation is unchanged: keep its id, and pass the note on next turn.
           const previous = parsed.data.responseId ?? "";
           send({ type: "session", sessionId, responseId: previous, note: direct.note });
-          const conversationId = await ensureConversation({ sessionId, responseId: previous || "direct", lang, userAgent });
+          const conversationId = await ensureConversation({ sessionId, responseId: previous || "direct", lang, userAgent, source: parsed.data.source });
           await logMessages(conversationId, [
             { role: "user", content: message },
             { role: "assistant", content: direct.text, metadata: { cards: [{ id: direct.card.id, name: direct.card.name }], direct: true } },
@@ -96,7 +98,7 @@ export async function POST(req: Request) {
         });
         send({ type: "session", sessionId, responseId });
 
-        const conversationId = await ensureConversation({ sessionId, responseId, lang, userAgent });
+        const conversationId = await ensureConversation({ sessionId, responseId, lang, userAgent, source: parsed.data.source });
         // Count only returned place names that actually became tappable suggestions.
         const suggestionIds = new Set<number>();
         for (const match of text.matchAll(/_([^_\n]{1,60})_/g)) {
