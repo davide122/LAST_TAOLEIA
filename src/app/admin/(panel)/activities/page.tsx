@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { listActivities, listCategories } from "@/server/admin/activities";
+import { BackfillButton } from "./BackfillButton";
 import { Badge, ButtonLink, EmptyState, formatDate, inputClass, Notice, PageHeader } from "@/features/admin/ui";
 
 export default async function ActivitiesPage({ searchParams }: PageProps<"/admin/activities">) {
@@ -7,6 +8,7 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/admin
   const q = typeof sp.q === "string" ? sp.q : "";
   const category = typeof sp.category === "string" ? sp.category : "";
   const [activities, categories] = await Promise.all([listActivities({ q, category }), listCategories()]);
+  const missingOnMap = activities.filter((a) => !a.has_coordinates).length;
 
   return (
     <>
@@ -16,6 +18,15 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/admin
         actions={<ButtonLink href="/admin/activities/new" variant="accent">Nuova attività</ButtonLink>}
       />
       {sp.deleted && <div className="mb-4"><Notice tone="success">Attività eliminata.</Notice></div>}
+      {missingOnMap > 0 && !q && !category && (
+        <div className="mb-5 rounded-2xl bg-amber-50 p-4 ring-1 ring-amber-200">
+          <p className="mb-3 text-sm text-amber-900">
+            {missingOnMap} attività non compaiono sulla mappa: i link brevi di Google Maps non contengono le coordinate.
+            Il pulsante le recupera seguendo i link. Le attività senza link vanno completate a mano.
+          </p>
+          <BackfillButton missing={missingOnMap} />
+        </div>
+      )}
 
       <form className="mb-5 flex flex-wrap gap-2" role="search">
         <input name="q" defaultValue={q} placeholder="Cerca per nome o indirizzo" className={`${inputClass} max-w-sm`} />

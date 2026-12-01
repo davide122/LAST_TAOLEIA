@@ -55,7 +55,7 @@ export async function runAgentTurn(opts: {
   let lastId = "";
 
   for (let round = 0; round <= MAX_TOOL_ROUNDS; round++) {
-    const { responseId, calls, text } = await streamOnce({
+    const request = {
       baseUrl,
       apiKey,
       model,
@@ -66,7 +66,23 @@ export async function runAgentTurn(opts: {
       // Never let the model call tools forever: the last round must answer in text.
       allowTools: round < MAX_TOOL_ROUNDS,
       callbacks: opts.callbacks,
-    });
+    };
+    let result: Awaited<ReturnType<typeof streamOnce>>;
+    try {
+      result = await streamOnce(request);
+    } catch (err) {
+      // OpenAI forgets stored conversations after a while (and ids from other
+      // environments never existed). Rather than failing every message of the
+      // session, start a fresh conversation for this turn.
+      if (round === 0 && previousResponseId && err instanceof UpstreamError && err.status >= 400 && err.status < 500 && err.status !== 429) {
+        console.warn("[agent] previous response unusable, starting a new conversation", err.status);
+        previousResponseId = null;
+        result = await streamOnce({ ...request, previousResponseId: null });
+      } else {
+        throw err;
+      }
+    }
+    const { responseId, calls, text } = result;
     lastId = responseId;
     fullText += text;
     if (calls.length === 0) break;
@@ -194,19 +210,28 @@ async function streamOnce(opts: {
   return { responseId: completed.id || responseId, calls, text };
 }
 
+export class UpstreamError extends Error {
+  constructor(readonly status: number, body: string) {
+    super(`OpenAI HTTP ${status}: ${body.slice(0, 300)}`);
+  }
+}
+
+/** Retries network errors, 429 and 5xx with backoff. Other 4xx fail at once: retrying cannot fix them. */
 async function fetchWithRetry(url: string, init: RequestInit, attempts = 3): Promise<Response> {
   let lastError: unknown;
   for (let i = 0; i < attempts; i++) {
+    let res: Response;
     try {
-      const res = await fetch(url, init);
-      if (res.ok) return res;
-      const body = await res.text().catch(() => "");
-      lastError = new Error(`OpenAI HTTP ${res.status}: ${body.slice(0, 300)}`);
-      if (res.status !== 429 && res.status < 500) throw lastError;
+      res = await fetch(url, init);
     } catch (err) {
       if (init.signal?.aborted) throw err;
       lastError = err;
+      await new Promise((r) => setTimeout(r, 500 * 2 ** i));
+      continue;
     }
+    if (res.ok) return res;
+    lastError = new UpstreamError(res.status, await res.text().catch(() => ""));
+    if (res.status !== 429 && res.status < 500) throw lastError;
     await new Promise((r) => setTimeout(r, 500 * 2 ** i));
   }
   throw lastError;

@@ -24,7 +24,7 @@ export function Avatar({ speaking, compact }: { speaking: boolean; compact: bool
     <div
       className={`relative mx-auto overflow-hidden rounded-full ring-2 transition-all duration-500 ease-out ${
         speaking ? "ring-terracotta-400 shadow-[0_0_40px_-4px] shadow-terracotta-500/60" : "ring-sand-100/30"
-      } ${compact ? "size-16" : "size-40 sm:size-48"}`}
+      } ${compact ? "size-16" : "size-40 sm:size-48 [@media(max-height:780px)]:size-28"}`}
     >
       <video
         ref={videoRef}

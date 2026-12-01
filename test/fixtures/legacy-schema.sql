@@ -289,7 +289,7 @@ INSERT INTO users (name, email, password) VALUES ('Admin', 'admin@taoleia.test',
 INSERT INTO activities (name,email,category,description,address,phone_number,website,google_maps_url,audio_guide_text,opening_hours,ticket_info) VALUES
  ('Teatro Antico di Taormina','info@teatro.test','Siti storici','Il teatro greco-romano con vista sull''Etna e sul mare.','Via del Teatro Greco, 1','+39 0942 23220','parchiarcheologici.regione.sicilia.it','https://www.google.com/maps/place/Teatro/@37.8523,15.2920,17z','Benvenuto al Teatro Antico. Costruito dai Greci nel terzo secolo avanti Cristo.','9:00 - 19:00','Intero 10 euro'),
  ('Isola Bella','','Spiagge','La perla del Mar Ionio, riserva naturale.','Via Nazionale','','','https://maps.google.com/?q=37.8505,15.3000','Isola Bella è una piccola isola collegata alla costa.',NULL,NULL),
- ('Ristorante Le Naumachie','x@y.test','Ristoranti','Cucina siciliana nel centro storico.','Via Naumachie','+39 0942 000','','https://goo.gl/maps/nocoords',NULL,NULL,NULL),
+ ('Ristorante Le Naumachie','x@y.test','Ristoranti','Cucina siciliana nel centro storico.','Via Naumachie','+39 0942 000','','https://example.com/not-a-maps-link',NULL,NULL,NULL),
  ('Bar Teatro','','Bar','Aperitivi.','Corso Umberto','','','',NULL,NULL,NULL);
 INSERT INTO activity_images (activity_id,image_url,description,is_main) VALUES (1,'https://example.com/teatro.jpg','Teatro al tramonto',true),(1,'https://example.com/teatro2.jpg',NULL,false);
 INSERT INTO activity_translations (activity_id,language_code,name,description) VALUES (1,'en','Ancient Theatre of Taormina','The Greek-Roman theatre overlooking Etna and the sea.');

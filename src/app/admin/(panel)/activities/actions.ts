@@ -7,6 +7,7 @@ import { requireAdminAction } from "@/server/auth/guard";
 import {
   ActivityInput,
   autoTranslateActivity,
+  backfillCoordinates,
   deleteActivity,
   saveActivity,
   saveTranslation,
@@ -36,6 +37,25 @@ export async function saveActivityAction(id: number | null, _prev: ActionState, 
   if (id === null) redirect(`/admin/activities/${savedId}?created=1`);
   refresh();
   return { ok: true, message: "Modifiche salvate." };
+}
+
+export async function backfillCoordinatesAction(_prev: ActionState): Promise<ActionState> {
+  await requireAdminAction();
+  try {
+    const { updated, failed } = await backfillCoordinates();
+    revalidatePath("/admin/activities");
+    refresh();
+    if (updated === 0 && failed.length === 0) return { ok: true, message: "Tutte le attività con un link Maps sono già sulla mappa." };
+    return {
+      ok: failed.length === 0,
+      message:
+        `${updated} posizioni aggiornate.` +
+        (failed.length ? ` Non riuscite (controlla il link Maps): ${failed.join(", ")}.` : ""),
+    };
+  } catch (err) {
+    console.error("[admin] backfillCoordinates", err);
+    return { ok: false, message: "Aggiornamento non riuscito. Riprova." };
+  }
 }
 
 export async function deleteActivityAction(id: number): Promise<void> {

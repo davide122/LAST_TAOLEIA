@@ -61,11 +61,13 @@ export function TaoleiaApp() {
     [chat, voice],
   );
 
-  // Keep the newest message in view.
+  // Keep the newest message in view, but only once the visitor has written:
+  // on arrival the greeting must stay readable from its first line.
   const endRef = useRef<HTMLDivElement>(null);
   const last = chat.messages[chat.messages.length - 1];
   const lastLength = last?.role === "assistant" ? last.text.length : 0;
   useEffect(() => {
+    if (chat.messages.length === 0) return;
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [chat.messages.length, lastLength]);
 

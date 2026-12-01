@@ -98,8 +98,9 @@ export function latLngFromMapsUrl(url: string | null | undefined): [number, numb
   const s = String(url ?? "");
   if (!s) return null;
   const patterns = [
-    /@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
+    // The place pin first; "@lat,lng" is only where the camera was.
     /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,
+    /@(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
     /[?&](?:q|query|ll)=(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/,
     /(-?\d{1,2}\.\d{3,}),\s*(-?\d{1,3}\.\d{3,})/,
   ];

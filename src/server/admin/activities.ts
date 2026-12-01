@@ -3,6 +3,7 @@ import { z } from "zod";
 import { LANGUAGES, type Lang } from "@/lib/i18n";
 import { query, queryOne, transaction } from "../db";
 import { translateFields } from "../ai/translate";
+import { resolveCoordinates } from "../activities/geo";
 
 export type ActivityListItem = {
   id: number;
@@ -29,7 +30,7 @@ export async function listActivities(opts: { q?: string; category?: string }): P
   return query<ActivityListItem>(
     `SELECT a.id, a.name, a.category, a.address, a.updated_at::text,
             (SELECT image_url FROM activity_images i WHERE i.activity_id = a.id ORDER BY is_main DESC NULLS LAST, id LIMIT 1) AS image,
-            (a.google_maps_url ~ '-?\\d+\\.\\d+,\\s*-?\\d+\\.\\d+|!3d') AS has_coordinates,
+            (a.latitude IS NOT NULL) AS has_coordinates,
             COALESCE((SELECT array_agg(t.language_code ORDER BY t.language_code) FROM activity_translations t WHERE t.activity_id = a.id), '{}') AS translations
        FROM activities a
       ${where.length ? `WHERE ${where.join(" AND ")}` : ""}
@@ -117,20 +118,28 @@ export async function saveActivity(id: number | null, input: ActivityInput): Pro
   const main = input.images.findIndex((i) => i.is_main);
   if (images.length) images[main >= 0 ? main : 0]!.is_main = true;
 
+  // Resolved before the transaction: it may make a network call to Google.
+  const coords = await resolveCoordinates(input.google_maps_url);
+  const allColumns = [...COLUMNS, "latitude", "longitude"];
+
   return transaction(async (tx) => {
     // `email` is NOT NULL in the production schema: store "" rather than NULL.
-    const values = COLUMNS.map((c) => (c === "email" ? (input.email ?? "") : input[c]));
+    const values = [
+      ...COLUMNS.map((c) => (c === "email" ? (input.email ?? "") : input[c])),
+      coords?.[0] ?? null,
+      coords?.[1] ?? null,
+    ];
     let activityId: number;
     if (id === null) {
       const rows = await tx.query<{ id: number }>(
-        `INSERT INTO activities (${COLUMNS.join(", ")}) VALUES (${COLUMNS.map((_, i) => `$${i + 1}`).join(", ")}) RETURNING id`,
+        `INSERT INTO activities (${allColumns.join(", ")}) VALUES (${allColumns.map((_, i) => `$${i + 1}`).join(", ")}) RETURNING id`,
         values,
       );
       activityId = rows[0]!.id;
     } else {
       const rows = await tx.query<{ id: number }>(
-        `UPDATE activities SET ${COLUMNS.map((c, i) => `${c} = $${i + 1}`).join(", ")}, updated_at = now()
-          WHERE id = $${COLUMNS.length + 1} RETURNING id`,
+        `UPDATE activities SET ${allColumns.map((c, i) => `${c} = $${i + 1}`).join(", ")}, updated_at = now()
+          WHERE id = $${allColumns.length + 1} RETURNING id`,
         [...values, id],
       );
       if (!rows[0]) throw new Error("not_found");
@@ -145,6 +154,26 @@ export async function saveActivity(id: number | null, input: ActivityInput): Pro
     }
     return activityId;
   });
+}
+
+/** Finds map positions for activities that have a Maps link but no stored coordinates yet. */
+export async function backfillCoordinates(): Promise<{ updated: number; failed: string[] }> {
+  const rows = await query<{ id: number; name: string; google_maps_url: string }>(
+    `SELECT id, name, google_maps_url FROM activities
+      WHERE latitude IS NULL AND google_maps_url IS NOT NULL AND google_maps_url <> ''`,
+  );
+  let updated = 0;
+  const failed: string[] = [];
+  for (const r of rows) {
+    const coords = await resolveCoordinates(r.google_maps_url);
+    if (!coords) {
+      failed.push(r.name);
+      continue;
+    }
+    await query(`UPDATE activities SET latitude = $2, longitude = $3 WHERE id = $1`, [r.id, coords[0], coords[1]]);
+    updated++;
+  }
+  return { updated, failed };
 }
 
 export async function deleteActivity(id: number): Promise<void> {

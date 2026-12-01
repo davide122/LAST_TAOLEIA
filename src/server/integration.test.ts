@@ -147,3 +147,16 @@ run("newsletter", () => {
     expect(await confirmSubscription("not-a-token")).toBeNull();
   });
 });
+
+run("map positions", () => {
+  it("backfills coordinates and the public map uses them", async () => {
+    const { backfillCoordinates } = await import("./admin/activities");
+    const { listMapPoints } = await import("./activities/repository");
+    const result = await backfillCoordinates();
+    expect(result.updated).toBeGreaterThanOrEqual(2);
+    expect(result.failed).toContain("Ristorante Le Naumachie");
+    const points = await listMapPoints("it");
+    expect(points.find((p) => p.id === 1)?.position).toEqual([37.8523, 15.292]);
+    expect((await backfillCoordinates()).updated).toBe(0); // idempotent
+  });
+});

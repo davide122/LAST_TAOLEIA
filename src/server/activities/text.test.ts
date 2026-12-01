@@ -46,3 +46,9 @@ describe("Google Maps coordinates", () => {
     expect(latLngFromMapsUrl("https://goo.gl/maps/abc")).toBeNull();
   });
 });
+
+describe("pin versus camera", () => {
+  it("prefers the place pin (!3d!4d) over the camera position (@)", () => {
+    expect(latLngFromMapsUrl("https://www.google.it/maps/place/X/@37.80,15.20,17z/data=!3d37.8521!4d15.2859")).toEqual([37.8521, 15.2859]);
+  });
+});

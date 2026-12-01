@@ -36,6 +36,12 @@ beforeAll(async () => {
         return;
       }
 
+      if (body.previous_response_id === "resp_expired") {
+        res.writeHead(400, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: { code: "previous_response_not_found" } }));
+        return;
+      }
+
       if (!body.previous_response_id) {
         // Turn 1: the model decides to open a card.
         sse(res, [
@@ -90,6 +96,24 @@ describe("runAgentTurn", () => {
     expect(output.call_id).toBe("call_1");
     // The model gets only what it needs, never the whole card.
     expect(JSON.parse(output.output)).toEqual({ status: "found", id: 1, name: "Teatro Antico di Taormina", category: "Siti storici" });
+  });
+});
+
+describe("expired conversations", () => {
+  it("starts a fresh conversation instead of failing when OpenAI no longer knows the previous one", async () => {
+    const { runAgentTurn } = await import("./run");
+    const before = requests.length;
+    const result = await runAgentTurn({
+      message: "Parlami del Teatro Antico",
+      lang: "it",
+      previousResponseId: "resp_expired",
+      signal: new AbortController().signal,
+      callbacks: { onResponseId: () => {}, onText: () => {}, onCard: () => {} },
+    });
+    expect(result.text).toBe("Ecco a te: Teatro Antico di Taormina");
+    const sent = requests.slice(before).map((r) => r.body.previous_response_id ?? null);
+    // One rejected attempt (no pointless retries), then a fresh start.
+    expect(sent).toEqual(["resp_expired", null, "resp_A"]);
   });
 });
 

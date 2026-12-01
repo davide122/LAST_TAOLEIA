@@ -35,6 +35,9 @@ ALTER TABLE activities ADD COLUMN IF NOT EXISTS proposals TEXT;
 ALTER TABLE activities ADD COLUMN IF NOT EXISTS ticket_info TEXT;
 ALTER TABLE activities ADD COLUMN IF NOT EXISTS opening_hours TEXT;
 ALTER TABLE activities ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT now();
+-- Resolved map position (Google Maps short links carry no coordinates).
+ALTER TABLE activities ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION;
+ALTER TABLE activities ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION;
 
 CREATE TABLE IF NOT EXISTS activity_images (
   id SERIAL PRIMARY KEY,
@@ -121,6 +124,8 @@ CREATE TABLE IF NOT EXISTS itineraries (
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now()
 );
+ALTER TABLE itineraries ADD COLUMN IF NOT EXISTS cover_image VARCHAR(255);
+
 CREATE TABLE IF NOT EXISTS itinerary_activities (
   id SERIAL PRIMARY KEY,
   itinerary_id INTEGER NOT NULL REFERENCES itineraries(id) ON DELETE CASCADE,

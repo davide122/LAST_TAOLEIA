@@ -118,16 +118,27 @@ function normalizeWebsite(url: string | null): string | null {
 }
 
 export async function listMapPoints(lang: Lang): Promise<MapPoint[]> {
-  const rows = await query<{ id: number; name: string; category: string | null; address: string | null; google_maps_url: string }>(
-    `SELECT a.id, COALESCE(NULLIF(t.name, ''), a.name) AS name, a.category, a.address, a.google_maps_url
+  const rows = await query<{
+    id: number;
+    name: string;
+    category: string | null;
+    address: string | null;
+    google_maps_url: string | null;
+    latitude: number | null;
+    longitude: number | null;
+  }>(
+    `SELECT a.id, COALESCE(NULLIF(t.name, ''), a.name) AS name, a.category, a.address,
+            a.google_maps_url, a.latitude, a.longitude
        FROM activities a
        LEFT JOIN activity_translations t ON t.activity_id = a.id AND t.language_code = $1
-      WHERE a.google_maps_url IS NOT NULL AND a.google_maps_url <> ''
+      WHERE a.latitude IS NOT NULL OR (a.google_maps_url IS NOT NULL AND a.google_maps_url <> '')
       ORDER BY name`,
     [lang],
   );
   return rows.flatMap((r) => {
-    const position = latLngFromMapsUrl(r.google_maps_url);
+    // Stored coordinates first (resolved from short links), then whatever the URL itself carries.
+    const position: [number, number] | null =
+      r.latitude !== null && r.longitude !== null ? [r.latitude, r.longitude] : latLngFromMapsUrl(r.google_maps_url);
     return position ? [{ id: r.id, name: r.name, category: r.category, address: r.address, position }] : [];
   });
 }

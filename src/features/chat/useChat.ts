@@ -129,6 +129,12 @@ export function useChat(opts: {
     }
 
     if (failed && !full) {
+      // Never stay stuck on a conversation the server can no longer continue:
+      // keep the session id (for the log) but drop the upstream conversation id.
+      const session = loadSession();
+      if (session.responseId) {
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify({ sessionId: session.sessionId }));
+      }
       const s = STRINGS[lang];
       update(() => ({ text: failed?.type === "error" && failed.code === "rate_limited" ? s.rateLimited : s.error, pending: false, error: true }));
       return;
