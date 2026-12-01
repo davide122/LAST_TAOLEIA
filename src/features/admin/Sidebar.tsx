@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { CommandPalette } from "./CommandPalette";
 import type { StaffRole } from "@/server/auth/guard";
 import { LogoutButton } from "./LogoutButton";
@@ -16,15 +16,17 @@ const NAV = [
   { href: "/admin/newsletter", label: "Newsletter" },
   { href: "/admin/bookings", label: "Prenotazioni", admin: true },
   { href: "/admin/partners", label: "Partner", admin: true },
+  { href: "/admin/review", label: "Da controllare", admin: true },
   { href: "/admin/audit", label: "Registro modifiche", admin: true },
   { href: "/admin/users", label: "Amministratori", admin: true },
   { href: "/admin/settings", label: "Impostazioni", admin: true },
 ];
 
-export function Sidebar({ email, role }: { email: string; role: StaffRole }) {
+export function Sidebar({ email, role, reviewCount }: { email: string; role: StaffRole; reviewCount?: number }) {
   const nav = NAV.filter((item) => !item.admin || role === "admin");
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const showNavigation = useCallback(() => setOpen(true), []);
   const isActive = (href: string) => (href === "/admin" ? pathname === href : pathname.startsWith(href));
 
   return (
@@ -43,7 +45,7 @@ export function Sidebar({ email, role }: { email: string; role: StaffRole }) {
             Taoleia
           </Link>
           <p className="hidden text-xs text-sand-100/50 lg:block">Backoffice</p>
-          <div className="mt-4"><CommandPalette pages={nav} /></div>
+          <div className="mt-4"><CommandPalette pages={nav} onShow={showNavigation} /></div>
           <nav className="my-4 flex-1 space-y-1">
             {nav.map((item) => (
               <Link
@@ -56,7 +58,8 @@ export function Sidebar({ email, role }: { email: string; role: StaffRole }) {
                   isActive(item.href) ? "bg-sand-50 font-medium text-lagoon-900" : "text-sand-100/80 hover:bg-sand-50/10"
                 }`}
               >
-                {item.label}
+                {item.href === "/admin/review" && reviewCount !== undefined
+                  ? <ReviewCount initial={reviewCount} pathname={pathname} /> : item.label}
               </Link>
             ))}
           </nav>
@@ -71,4 +74,35 @@ export function Sidebar({ email, role }: { email: string; role: StaffRole }) {
       </aside>
     </>
   );
+}
+
+function ReviewCount({ initial, pathname }: { initial: number; pathname: string }) {
+  const [live, setLive] = useState<{ baseline: number; count: number } | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    async function update() {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const response = await fetch("/api/admin/review/count", { cache: "no-store", signal: controller.signal });
+        if (response.ok) {
+          const { count } = await response.json() as { count: number };
+          if (!controller.signal.aborted) setLive({ baseline: initial, count });
+        }
+      } catch {
+        // Keep the most recent count while the connection recovers.
+      }
+    }
+    void update();
+    const timer = window.setInterval(update, 20_000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [initial, pathname]);
+  const count = live?.baseline === initial ? live.count : initial;
+  return <span className="flex items-center justify-between gap-2">Da controllare
+    <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold tabular-nums text-amber-900">{count}</span>
+  </span>;
 }

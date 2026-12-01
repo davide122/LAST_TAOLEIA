@@ -11,9 +11,10 @@ import { guessPlaceKind, PLACE_KINDS, placeFacts, standardFields, usesStandardFi
 import { PlaceAttributesFields } from "./PlaceAttributesFields";
 import { ImageUpload } from "./ImageUpload";
 import type { ActivityCard } from "@/lib/types";
+import { PaymentFields, type PaymentValues } from "./PaymentForm";
 import type { ActivityRecord } from "@/server/admin/activities";
 
-type Values = Omit<ActivityRecord, "id">;
+type Values = Omit<ActivityRecord, "id" | "updated_at" | "published">;
 type TextKey = Exclude<keyof Values, "images" | "kind" | "attributes">;
 
 const EMPTY: Values = {
@@ -27,8 +28,10 @@ export function ActivityForm({
   categories,
   action,
   uploadsEnabled,
+  creation,
 }: {
   initial?: ActivityRecord;
+  creation?: { today: string; defaultEnd: string; staff: boolean };
   categories: string[];
   uploadsEnabled: boolean;
   action: (prev: ActionState, form: FormData) => Promise<ActionState>;
@@ -36,13 +39,25 @@ export function ActivityForm({
   const [uploading, setUploading] = useState(false);
   const [values, setValues] = useState<Values>(initial ?? EMPTY);
   const [saved, setSaved] = useState(() => JSON.stringify(initial ?? EMPTY));
+  const revision = initial?.updated_at;
+  const [lastRevision, setLastRevision] = useState(revision);
+  if (revision !== lastRevision && initial) {
+    setLastRevision(revision);
+    setValues(initial);
+    setSaved(JSON.stringify(initial));
+  }
+  const [paidPartner, setPaidPartner] = useState(false);
+  const [payment, setPayment] = useState<PaymentValues>(() => ({
+    amount: "", plan: "", notes: "", paid_at: creation?.today ?? "",
+    period_start: creation?.today ?? "", period_end: creation?.defaultEnd ?? "",
+  }));
   const serialized = JSON.stringify(values);
   const [state, formAction, pending] = useActionState(async (previous: ActionState, form: FormData) => {
     const outcome = await action(previous, form);
     if (outcome.ok) setSaved(String(form.get("payload")));
     return outcome;
   }, initialState);
-  const dirty = saved !== serialized;
+  const dirty = saved !== serialized || paidPartner;
   useUnsavedChanges(dirty);
   const suggested = !values.kind && guessPlaceKind(values.category);
   const card: ActivityCard = {
@@ -154,7 +169,7 @@ export function ActivityForm({
 
           <div id="immagini" className="scroll-mt-4"><Panel
             title={`Immagini (${values.images.length})`}
-            actions={!uploadsEnabled && (
+            actions={
               <Button
                 size="sm"
                 variant="ghost"
@@ -163,7 +178,7 @@ export function ActivityForm({
               >
                 Aggiungi da URL
               </Button>
-            )}
+            }
           >
             <ImageUpload activityId={initial?.id} enabled={uploadsEnabled} remaining={30 - values.images.length}
               onBusy={setUploading} onUploaded={(image) => setValues((v) => ({
@@ -181,7 +196,7 @@ export function ActivityForm({
                     ) : (
                       <span className="size-20 rounded-lg bg-sand-200" />
                     )}
-                    <div className="grid min-w-64 flex-1 gap-2">
+                    <div className="grid min-w-0 flex-1 basis-52 gap-2">
                       {!img.cloudinary_public_id && <Field label="URL" error={err(`images.${i}.url`)}>
                         <input value={img.url} onChange={(e) => setImage(i, { url: e.target.value })} className={inputClass} placeholder="https://…" />
                       </Field>}
@@ -211,7 +226,20 @@ export function ActivityForm({
             )}
           </Panel></div>
 
-          <div className="sticky bottom-4 flex justify-end">
+          {creation && <Panel title="Partner pagante">
+            <label className="flex items-center gap-3 text-sm font-medium">
+              <input type="checkbox" role="switch" name="partner_paid" checked={paidPartner}
+                onChange={(event) => setPaidPartner(event.target.checked)} />
+              L’attività ha pagato per essere in guida
+            </label>
+            {paidPartner && <div className="mt-4">
+              {creation.staff && <p className="mb-3 text-sm text-lagoon-700">L’amministratore verificherà il pagamento dopo il salvataggio.</p>}
+              <PaymentFields values={payment} requiredDetails errors={state.fieldErrors}
+                onChange={(name, value) => setPayment((current) => ({ ...current, [name]: value }))} />
+            </div>}
+          </Panel>}
+
+          <div className="sticky bottom-2 z-10 flex justify-end sm:bottom-4">
             <div className="flex items-center gap-3 rounded-2xl bg-white/90 p-2 shadow-lg ring-1 ring-lagoon-900/10 backdrop-blur">
               {dirty && <span className="text-xs text-amber-900">Modifiche da salvare</span>}
               <Button type="submit" disabled={uploading} variant="accent">{initial ? "Salva modifiche" : "Crea attività"}</Button>

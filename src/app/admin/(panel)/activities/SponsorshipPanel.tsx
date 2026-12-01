@@ -1,8 +1,9 @@
 import { ActionButton } from "@/features/admin/forms";
 import { SponsorshipBadge } from "@/features/admin/SponsorshipBadge";
-import { formatCalendarDate, formatMoney, Panel } from "@/features/admin/ui";
+import { Badge, formatCalendarDate, formatMoney, Panel } from "@/features/admin/ui";
 import type { getActivitySponsorship } from "@/server/admin/sponsorship";
 import { deletePaymentAction } from "./actions";
+import { verifyPaymentAction } from "../review/actions";
 import { PaymentForm } from "./PaymentForm";
 
 export function SponsorshipPanel({ activityId, today, data }: {
@@ -48,17 +49,23 @@ export function SponsorshipPanel({ activityId, today, data }: {
                     action={deletePaymentAction.bind(null, activityId, payment.id)}
                     confirm={`Eliminare il pagamento di ${formatMoney(payment.amount_cents, payment.currency)} del ${formatCalendarDate(payment.paid_at)}?`}
                     variant="danger"
+                    successMessage="Pagamento eliminato."
                   >
                     Elimina
                   </ActionButton>
                 </div>
+                {!payment.verified && <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone="warn">Da verificare</Badge>
+                  <ActionButton action={verifyPaymentAction.bind(null, activityId, payment.id)} variant="primary"
+                    confirm="Verificare questo incasso e includerlo nei report?">Verifica pagamento</ActionButton>
+                </div>}
                 <p>Dal {formatCalendarDate(payment.period_start)} al {formatCalendarDate(payment.period_end)}</p>
                 {payment.plan && <p className="break-words">Piano {payment.plan}</p>}
                 {payment.notes && <p className="whitespace-pre-wrap break-words">{payment.notes}</p>}
                 <p className="break-words text-xs text-lagoon-700/70">
                   {payment.recorded_by ? `Registrato da ${payment.recorded_by}` : "Autore non disponibile"}
                 </p>
-                {payment.currency === "EUR" && (
+                {payment.currency === "EUR" && payment.verified && (
                   <details className="mt-2">
                     <summary className="cursor-pointer text-xs underline">Modifica</summary>
                     <div className="mt-3 rounded-xl bg-sand-50 p-3">

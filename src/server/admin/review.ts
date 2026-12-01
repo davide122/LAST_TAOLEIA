@@ -3,7 +3,8 @@ import { cache } from "react";
 import { z } from "zod";
 import { query, queryOne, type Tx } from "../db";
 import type { StaffSession } from "../auth/guard";
-import { auditedTransaction } from "./audit";
+import { readActivityImages, replaceActivityImages } from "./activities";
+import { auditCollection, auditedTransaction } from "./audit";
 
 export const AuditId = z.string().regex(/^[1-9]\d{0,18}$/).refine((id) => BigInt(id) <= BigInt("9223372036854775807"));
 
@@ -123,8 +124,45 @@ export function isNewPayment(entry: AuditEntry) {
   return entry.source_table === "activity_payments" && entry.action === "create";
 }
 
+function isImageChange(entry: AuditEntry) {
+  return entry.source_table === "activity" && entry.action === "update" && Boolean(entry.changes?.images);
+}
+
+const translationTables = {
+  activity_translations: "target.activity_id = $1::int AND target.language_code = $2",
+  keyword_translations: "target.keyword_id = $1::int AND target.language_code = $2",
+  category_translations: "target.category_name = $1 AND target.language_code = $2",
+};
+
+function isNewTranslation(entry: AuditEntry): entry is AuditEntry & { source_table: keyof typeof translationTables } {
+  return entry.action === "create" && entry.source_table !== null && Object.hasOwn(translationTables, entry.source_table);
+}
+
 export function canUndo(entry: AuditEntry) {
-  return isNewActivity(entry) || isNewPayment(entry) || reversibleFields(entry).length > 0;
+  return isNewActivity(entry) || isNewPayment(entry) || isImageChange(entry) || isNewTranslation(entry) || reversibleFields(entry).length > 0;
+}
+
+async function undoImages(tx: Tx, entry: AuditEntry) {
+  const [activity] = await tx.query("SELECT id FROM activities WHERE id = $1 FOR UPDATE", [entry.entity_id]);
+  if (!activity) throw new ReviewError("La scheda è stata rimossa.");
+  const current = await readActivityImages(tx, entry.entity_id);
+  const versions = entry.changes?.images as { before: typeof current; after: typeof current };
+  const [match] = await tx.query<{ same: boolean }>("SELECT $1::jsonb = $2::jsonb AS same", [JSON.stringify(current), JSON.stringify(versions.after)]);
+  if (!match?.same) throw new ReviewError("Le immagini sono cambiate dopo questa modifica.");
+  await replaceActivityImages(tx, entry.entity_id, versions.before);
+  await tx.query("UPDATE activities SET updated_at = now() WHERE id = $1", [entry.entity_id]);
+  await auditCollection(tx, "activity", entry.entity_id, "images", current, versions.before);
+}
+
+async function undoNewTranslation(tx: Tx, entry: AuditEntry & { source_table: keyof typeof translationTables }) {
+  const table = entry.source_table;
+  const category = table === "category_translations";
+  const rows = await tx.query(
+    `DELETE FROM ${table} AS target WHERE ${translationTables[table]} AND audit_safe_row(to_jsonb(target)) = $3::jsonb
+      RETURNING id`,
+    [category ? entry.subject_key : entry.entity_id, category ? entry.changes?.language_code : entry.subject_key, JSON.stringify(entry.changes)],
+  );
+  if (!rows.length) throw new ReviewError("La traduzione è stata rimossa o modificata dopo la creazione.");
 }
 
 async function restoreFields(tx: Tx, entry: AuditEntry, textOnly: boolean) {
@@ -184,12 +222,13 @@ async function markReviewed(tx: Tx, ids: string[], adminId: number, decision: "a
 }
 
 async function verifyPayment(tx: Tx, paymentId: number, adminId: number, activityId?: number) {
-  await tx.query(
+  const rows = await tx.query(
     `UPDATE activity_payments SET verified_at = now(), verified_by = $2
       WHERE id = $1 AND verification_required AND verified_at IS NULL
-        AND ($3::int IS NULL OR activity_id = $3)`,
+        AND ($3::int IS NULL OR activity_id = $3) RETURNING id`,
     [paymentId, adminId, activityId ?? null],
   );
+  return rows.length > 0;
 }
 
 export async function verifyPendingPayment(actor: StaffSession, activityId: number, paymentId: number) {
@@ -200,8 +239,13 @@ export async function verifyPendingPayment(actor: StaffSession, activityId: numb
         ORDER BY l.id FOR UPDATE OF l`,
       [paymentId, activityId],
     );
-    await verifyPayment(tx, paymentId, actor.userId, activityId);
+    const verified = await verifyPayment(tx, paymentId, actor.userId, activityId);
+    if (!verified) {
+      const [existing] = await tx.query("SELECT id FROM verified_activity_payments WHERE activity_id = $1 AND id = $2", [activityId, paymentId]);
+      if (!existing) throw new ReviewError("Pagamento non disponibile per questa attività.");
+    }
     await markReviewed(tx, entries.map((entry) => entry.id), actor.userId, "approve");
+    return verified;
   });
 }
 
@@ -222,6 +266,10 @@ export async function reviewChanges(actor: StaffSession, ids: string[], decision
         await tx.query("UPDATE activities SET published = false WHERE id = $1 AND published", [entry.entity_id]);
       } else if (isNewPayment(entry)) {
         await tx.query("DELETE FROM activity_payments WHERE id = $1 AND verification_required AND verified_at IS NULL", [entry.entity_id]);
+      } else if (isImageChange(entry)) {
+        await undoImages(tx, entry);
+      } else if (isNewTranslation(entry)) {
+        await undoNewTranslation(tx, entry);
       } else {
         await restoreFields(tx, entry, false);
       }

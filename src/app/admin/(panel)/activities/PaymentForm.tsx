@@ -40,39 +40,53 @@ export function PaymentForm({ activityId, today, defaultEnd, payment }: {
     return result;
   }, initialState);
 
-  function field(name: keyof typeof defaults) {
-    return {
-      name,
-      value: values[name],
-      onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-        const value = event.target.value;
-        setValues((current) => ({ ...current, [name]: value }));
-      },
-      className: inputClass,
-    };
-  }
 
   return (
     <form action={action} className="space-y-3">
       <fieldset disabled={pending} className="min-w-0 space-y-3">
         <legend className="mb-3 text-sm font-semibold">{payment ? "Modifica pagamento" : "Registra un pagamento"}</legend>
-        <Field label="Importo in euro" error={state.fieldErrors?.amount}>
-          <input {...field("amount")} inputMode="decimal" placeholder="150,00" required maxLength={11} />
-        </Field>
-        {DATE_FIELDS.map(([name, label]) => (
-          <Field key={name} label={label} error={state.fieldErrors?.[name]}>
-            <input {...field(name)} type="date" required />
-          </Field>
-        ))}
-        <Field label="Piano" error={state.fieldErrors?.plan}>
-          <input {...field("plan")} placeholder="base o premium" maxLength={50} />
-        </Field>
-        <Field label="Note" error={state.fieldErrors?.notes}>
-          <textarea {...field("notes")} rows={2} maxLength={2000} />
-        </Field>
+        <PaymentFields values={values} onChange={(name, value) => setValues((current) => ({ ...current, [name]: value }))}
+          errors={state.fieldErrors} />
         <SubmitButton>{payment ? "Salva pagamento" : "Registra pagamento"}</SubmitButton>
       </fieldset>
       <ActionMessage state={state} />
     </form>
+  );
+}
+
+
+export type PaymentValues = Record<"amount" | "paid_at" | "period_start" | "period_end" | "plan" | "notes", string>;
+
+export function PaymentFields({ values, onChange, errors, requiredDetails = false }: {
+  values: PaymentValues;
+  onChange: (field: keyof PaymentValues, value: string) => void;
+  errors?: Record<string, string>;
+  requiredDetails?: boolean;
+}) {
+  function field(name: keyof PaymentValues) {
+    return {
+      name,
+      value: values[name],
+      onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(name, event.target.value),
+      className: inputClass,
+    };
+  }
+  return (
+    <div className="grid gap-3 sm:grid-cols-2">
+      <Field label="Importo in euro" error={errors?.amount}>
+        <input {...field("amount")} inputMode="decimal" placeholder="150,00" required maxLength={11} />
+      </Field>
+      {DATE_FIELDS.map(([name, label]) => (
+        <Field key={name} label={label} error={errors?.[name]}>
+          <input {...field(name)} type="date" required />
+        </Field>
+      ))}
+      <Field label="Piano" error={errors?.plan} className="sm:col-span-2">
+        <input {...field("plan")} placeholder="Base o Premium" maxLength={50} required={requiredDetails} />
+      </Field>
+      <Field label="Note" error={errors?.notes} className="sm:col-span-2">
+        <textarea {...field("notes")} rows={2} maxLength={2000} required={requiredDetails} />
+      </Field>
+    </div>
   );
 }

@@ -18,7 +18,7 @@ import {
   TRANSLATED_FIELDS,
 } from "@/server/admin/activities";
 import { invalid, type ActionState } from "@/features/admin/action-state";
-import { addActivityPayment, deleteActivityPayment, PaymentInput, PaymentReferenceId, updateActivityPayment } from "@/server/admin/sponsorship";
+import { addActivityPayment, deleteActivityPayment, CreationPaymentInput, PaymentInput, PaymentReferenceId, updateActivityPayment } from "@/server/admin/sponsorship";
 
 export async function saveActivityAction(id: number | null, _prev: ActionState, form: FormData): Promise<ActionState> {
   const actor = await requireAdminAction();
@@ -31,9 +31,13 @@ export async function saveActivityAction(id: number | null, _prev: ActionState, 
   const parsed = ActivityInput.safeParse(payload);
   if (!parsed.success) return invalid(parsed.error);
 
+  const payment = form.get("partner_paid") === "on" ? CreationPaymentInput.safeParse(Object.fromEntries(form)) : undefined;
+  if (payment && id !== null) return { ok: false, message: "Il pagamento in questo modulo è previsto solo alla creazione." };
+  if (payment && !payment.success) return invalid(payment.error);
+
   let savedId: number;
   try {
-    savedId = await saveActivity(EntityId.nullable().parse(id), parsed.data, actor);
+    savedId = await saveActivity(EntityId.nullable().parse(id), parsed.data, actor, payment?.data);
   } catch (err) {
     if (err instanceof Error && err.message === "invalid_upload") {
       return { ok: false, message: "Non è stato possibile verificare le foto caricate. Controlla formato e dimensioni (massimo 10 MB)." };
@@ -51,7 +55,7 @@ export async function deleteActivityAction(id: number): Promise<void> {
   const actor = await requireAdminAction("admin");
   await deleteActivity(EntityId.parse(id), actor);
   revalidatePath("/admin/activities");
-  revalidatePath("/admin");
+  revalidatePath("/admin", "layout");
   redirect("/admin/activities?deleted=1");
 }
 
@@ -78,7 +82,7 @@ export async function updatePaymentAction(activityId: number, paymentId: number,
   const parsed = PaymentInput.safeParse(Object.fromEntries(form));
   if (!parsed.success) return invalid(parsed.error);
   try {
-    if (!await updateActivityPayment(activityId, paymentId, parsed.data, actor)) return { ok: false, message: "Pagamento non trovato." };
+    if (!await updateActivityPayment(activityId, paymentId, parsed.data, actor)) return { ok: false, message: "Pagamento non disponibile per la modifica." };
   } catch (error) {
     console.error("[admin] updateActivityPayment", error);
     return { ok: false, message: "Modifica non riuscita. Riprova." };
@@ -94,6 +98,7 @@ export async function deletePaymentAction(activityId: number, paymentId: number)
   }
   await deleteActivityPayment(activityId, paymentId, actor);
   revalidateSponsorship(activityId);
+  revalidatePath("/admin", "layout");
 }
 
 function revalidateSponsorship(activityId: number): void {

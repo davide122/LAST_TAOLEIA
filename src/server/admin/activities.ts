@@ -72,8 +72,8 @@ export async function listActivities(opts: Partial<ListOptions>, showSponsorship
             : "AND $4::text IS NULL AND $7::int > 0"}
      ), candidates AS (
        SELECT * FROM eligible ORDER BY position
-        LIMIT CASE WHEN $8::boolean THEN NULL ELSE $5 END
-        OFFSET CASE WHEN $8::boolean THEN 0 ELSE $6 END
+        LIMIT CASE WHEN $8::boolean THEN NULL ELSE $5::int END
+        OFFSET CASE WHEN $8::boolean THEN 0 ELSE $6::int END
      ), checks AS (
        SELECT a.id, a.name, a.category, a.address, a.updated_at::text, a.published, e.active_until, e.expired_on, e.position,
               (SELECT COALESCE(NULLIF(thumbnail_url, ''), image_url) FROM activity_images i
@@ -98,7 +98,7 @@ export async function listActivities(opts: Partial<ListOptions>, showSponsorship
      ), filtered AS (
        SELECT * FROM scored WHERE NOT $8::boolean OR completeness < 7
      ), items AS (
-       SELECT * FROM filtered ORDER BY position LIMIT $5 OFFSET CASE WHEN $8::boolean THEN $6 ELSE 0 END
+       SELECT * FROM filtered ORDER BY position LIMIT $5 OFFSET CASE WHEN $8::boolean THEN $6::int ELSE 0 END
      )
      SELECT COALESCE((SELECT jsonb_agg(to_jsonb(items) - 'position' ORDER BY position) FROM items), '[]') AS items,
             CASE WHEN $8::boolean THEN (SELECT count(*)::int FROM filtered)
@@ -237,11 +237,32 @@ export async function getActivity(id: number): Promise<ActivityRecord | null> {
   return row;
 }
 
-function readActivityImages(tx: Tx, id: number) {
-  return tx.query(
+type StoredImage = {
+  image_url: string;
+  thumbnail_url: string | null;
+  description: string | null;
+  is_main: boolean;
+  cloudinary_public_id: string | null;
+};
+
+export function readActivityImages(tx: Tx, id: number) {
+  return tx.query<StoredImage>(
     `SELECT image_url, thumbnail_url, description, COALESCE(is_main, false) AS is_main, cloudinary_public_id
        FROM activity_images WHERE activity_id = $1 ORDER BY id`,
     [id],
+  );
+}
+
+export async function replaceActivityImages(tx: Tx, id: number, images: StoredImage[]) {
+  await tx.query("DELETE FROM activity_images WHERE activity_id = $1", [id]);
+  if (!images.length) return;
+  await tx.query(
+    `INSERT INTO activity_images (activity_id, image_url, thumbnail_url, description, is_main, cloudinary_public_id)
+     SELECT $1, url, thumbnail_url, description, is_main, public_id
+       FROM unnest($2::text[], $3::text[], $4::text[], $5::boolean[], $6::text[]) WITH ORDINALITY AS image(url, thumbnail_url, description, is_main, public_id, position)
+      ORDER BY position`,
+    [id, images.map((i) => i.image_url), images.map((i) => i.thumbnail_url), images.map((i) => i.description),
+      images.map((i) => i.is_main), images.map((i) => i.cloudinary_public_id)],
   );
 }
 
@@ -299,19 +320,11 @@ export async function saveActivity(id: number | null, input: ActivityInput, acto
       if (!rows[0]) throw new Error("not_found");
       activityId = id;
       if (actor) previousImages = await readActivityImages(tx, id);
-      await tx.query(`DELETE FROM activity_images WHERE activity_id = $1`, [id]);
     }
-    if (images.length) {
-      await tx.query(
-        `INSERT INTO activity_images (activity_id, image_url, thumbnail_url, description, is_main, cloudinary_public_id)
-         SELECT $1, url, thumbnail_url, description, is_main, public_id
-           FROM unnest($2::text[], $3::text[], $4::text[], $5::boolean[], $6::text[]) WITH ORDINALITY AS image(url, thumbnail_url, description, is_main, public_id, position)
-          ORDER BY position`,
-        [activityId, images.map((i) => i.url), images.map((i) => i.thumbnail_url), images.map((i) => i.description), images.map((i) => i.is_main), images.map((i) => i.cloudinary_public_id)],
-      );
-    }
+    const nextImages = images.map(({ url, ...image }) => ({ ...image, image_url: url }));
+    await replaceActivityImages(tx, activityId, nextImages);
     if (actor) {
-      await auditCollection(tx, "activity", activityId, "images", previousImages, await readActivityImages(tx, activityId));
+      await auditCollection(tx, "activity", activityId, "images", previousImages, nextImages);
       if (payment) await insertActivityPayment(tx, activityId, actor.userId, payment);
     }
     return activityId;
@@ -345,8 +358,16 @@ export async function backfillCoordinates(actor?: AdminSession, ids?: number[]):
 }
 
 export async function deleteActivity(id: number, actor?: AdminSession): Promise<void> {
-  // activity_images and activity_translations cascade.
-  await auditedTransaction(actor, (tx) => tx.query(`DELETE FROM activities WHERE id = $1`, [id]));
+  await auditedTransaction(actor, async (tx) => {
+    if (actor) await tx.query(
+      `UPDATE admin_audit_log l SET reviewed_at = now(), reviewed_by = $2, review_decision = 'undo'
+         FROM activity_payments p
+        WHERE l.entity = 'payment' AND l.entity_id = p.id AND p.activity_id = $1
+          AND l.actor_role = 'editor' AND l.reviewed_at IS NULL`,
+      [id, actor.userId],
+    );
+    await tx.query("DELETE FROM activities WHERE id = $1", [id]);
+  });
 }
 
 /* ---------- translations ---------- */

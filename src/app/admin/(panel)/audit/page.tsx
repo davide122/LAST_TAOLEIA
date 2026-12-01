@@ -1,15 +1,16 @@
 import Link from "next/link";
 import { requireAdminPage } from "@/server/auth/guard";
 import { AuditFilters, listAudit } from "@/server/admin/audit";
-import { EmptyState, formatDate, inputClass, PageHeader } from "@/features/admin/ui";
+import { AuditDiff } from "@/features/admin/AuditDiff";
+import { Badge, EmptyState, formatDate, inputClass, PageHeader } from "@/features/admin/ui";
 
-const entities = { activity: "Attività", payment: "Pagamento", itinerary: "Itinerario", keyword: "Parola chiave", admin: "Account", partner_user: "Account partner" };
+const entities = { activity: "Attività", payment: "Pagamento", itinerary: "Itinerario", keyword: "Parola chiave", category: "Categoria", admin: "Account", partner_user: "Account partner" };
 const actions = { create: "Creazione", update: "Modifica", delete: "Eliminazione" };
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<Record<string, unknown>> }) {
   await requireAdminPage("admin");
   const filters = AuditFilters.parse(await searchParams);
-  const rows = await listAudit(filters);
+  const rows = await listAudit(filters, true);
   const next = new URLSearchParams({
     entity: filters.entity ?? "", action: filters.action ?? "", who: filters.who, before: rows[49]?.id ?? "",
   });
@@ -37,22 +38,20 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
         <Link href="/admin/audit" className="self-center text-sm underline">Azzera</Link>
       </form>
       {rows.length ? (
-        <div className="overflow-auto rounded-2xl bg-white">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-sand-50"><tr>{["Data", "Operatore", "Intervento", "Elemento", "Dettaglio"].map((heading) => <th key={heading} className="p-3">{heading}</th>)}</tr></thead>
-            <tbody className="divide-y divide-sand-100">
-              {rows.slice(0, 50).map((row) => (
-                <tr key={row.id}>
-                  <td className="p-3">{formatDate(row.created_at)}</td>
-                  <td className="p-3">{row.actor_email}</td>
-                  <td className="p-3">{actions[row.action as keyof typeof actions]}</td>
-                  <td className="p-3">{entities[row.entity as keyof typeof entities]} #{row.entity_id}</td>
-                  <td className="p-3">{row.summary}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ol className="space-y-3">
+          {rows.slice(0, 50).map((row) => (
+            <li key={row.id} className="grid gap-3 rounded-xl bg-white p-3 text-sm ring-1 ring-lagoon-900/5 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+              <div>
+                <p className="font-semibold">{entities[row.entity as keyof typeof entities]} {row.entity_id > 0 ? `#${row.entity_id}` : row.subject_key}</p>
+                <p className="break-all">{row.actor_name} · {formatDate(row.created_at)}</p>
+                {row.actor_role === "editor" && <Badge tone={row.reviewed_at ? "neutral" : "warn"}>
+                  {row.review_decision === "undo" ? "Staff · annullata" : row.reviewed_at ? "Staff · approvata" : "Staff · da controllare"}
+                </Badge>}
+              </div>
+              <AuditDiff entry={row} />
+            </li>
+          ))}
+        </ol>
       ) : <EmptyState title="Nessuna modifica trovata" />}
       {rows.length > 50 && <Link className="mt-4 inline-block underline" href={`/admin/audit?${next}`}>Modifiche precedenti →</Link>}
     </>

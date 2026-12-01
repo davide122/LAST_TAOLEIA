@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 type Place = { id: number; name: string; category: string | null };
 type Destination = { href: string; label: string; detail?: string };
 
-export function CommandPalette({ pages }: { pages: Destination[] }) {
+export function CommandPalette({ pages, onShow }: { pages: Destination[]; onShow: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const results = useRef<HTMLUListElement>(null);
@@ -14,6 +14,15 @@ export function CommandPalette({ pages }: { pages: Destination[] }) {
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ term: string; places: Place[]; error?: boolean } | null>(null);
   const term = query.trim();
+
+  const show = useCallback(() => {
+    const el = dialog.current;
+    if (!el || el.open) return;
+    onShow();
+    setOpen(true);
+    el.showModal();
+    requestAnimationFrame(() => { if (el.open) input.current?.focus(); });
+  }, [onShow]);
 
   useEffect(() => {
     const listener = (event: KeyboardEvent) => {
@@ -24,7 +33,7 @@ export function CommandPalette({ pages }: { pages: Destination[] }) {
     };
     window.addEventListener("keydown", listener);
     return () => window.removeEventListener("keydown", listener);
-  }, []);
+  }, [show]);
 
   useEffect(() => {
     if (!open || !term) return;
@@ -41,14 +50,6 @@ export function CommandPalette({ pages }: { pages: Destination[] }) {
     }, 180);
     return () => { window.clearTimeout(timer); controller.abort(); };
   }, [open, term]);
-
-  function show() {
-    const el = dialog.current;
-    if (!el || el.open) return;
-    setOpen(true);
-    el.showModal();
-    input.current?.focus();
-  }
 
   const links: Destination[] = [
     ...pages.filter((page) => page.label.toLocaleLowerCase("it").includes(term.toLocaleLowerCase("it"))),
