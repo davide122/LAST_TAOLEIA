@@ -158,7 +158,8 @@ describe("staff review and sponsored activity workflow", () => {
     expect(ownerEdit).toContain("Cronologia");
     expect(ownerEdit).toContain(payment.notes);
     expect(renderToStaticMarkup(await OverviewPage())).toContain("Modifiche dello staff da controllare");
-    const review = renderToStaticMarkup(await ReviewPage({ params: Promise.resolve({}), searchParams: Promise.resolve({}) }));
+    const review = renderToStaticMarkup(await ReviewPage({ params: Promise.resolve({}), searchParams: Promise.resolve({ prima: "non-valido" }) }));
+    expect(await reviewEntryAction("non-valido", "approve")).toMatchObject({ ok: false });
     expect(review).toContain("Approva e pubblica");
     expect(review).toContain("Verifica pagamento");
     expect((await (await getReviewCount()).json()).count).toBe(await countPendingReview());

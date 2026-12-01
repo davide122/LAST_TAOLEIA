@@ -6,7 +6,7 @@ import type { StaffSession } from "../auth/guard";
 import { readActivityImages, replaceActivityImages } from "./activities";
 import { auditCollection, auditedTransaction } from "./audit";
 
-export const AuditId = z.string().regex(/^[1-9]\d{0,18}$/).refine((id) => BigInt(id) <= BigInt("9223372036854775807"));
+export const AuditId = z.string().regex(/^[1-9]\d{0,18}$/).refine((id) => id.length < 19 || id <= "9223372036854775807");
 
 export type AuditEntry = {
   id: string;
