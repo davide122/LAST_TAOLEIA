@@ -1,4 +1,5 @@
 import "server-only";
+import { imageUrl } from "@/lib/image-url";
 import { query } from "../db";
 import type { Lang } from "@/lib/i18n";
 import type { ActivityCard, MapPoint, MapRoute } from "@/lib/types";
@@ -110,7 +111,7 @@ export async function toCard(row: ActivityRow, lang: Lang): Promise<ActivityCard
     offers: row.offers,
     specialties: row.specialties,
     audioGuideText: row.audio_guide_text,
-    images: details?.images ?? [],
+    images: (details?.images ?? []).map((image) => ({ ...image, url: imageUrl(image.url, { w: 800, h: 450 }) })),
     ...(details?.partner ? { partner: true } : {}),
     lang,
   };

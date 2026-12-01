@@ -1,4 +1,5 @@
 import "server-only";
+import { verifyActivityUpload } from "../activities/cloudinary";
 import { auditedTransaction } from "./audit";
 import type { AdminSession } from "../auth/session";
 import { z } from "zod";
@@ -104,8 +105,8 @@ export async function duplicateActivity(id: number, actor: AdminSession) {
     );
     if (!copy) throw new Error("Attività non trovata.");
     await tx.query(
-      `INSERT INTO activity_images (activity_id, image_url, thumbnail_url, description, is_main)
-       SELECT $2, image_url, thumbnail_url, description, is_main FROM activity_images WHERE activity_id = $1 ORDER BY id`,
+      `INSERT INTO activity_images (activity_id, image_url, thumbnail_url, description, is_main, cloudinary_public_id)
+       SELECT $2, image_url, thumbnail_url, description, is_main, cloudinary_public_id FROM activity_images WHERE activity_id = $1 ORDER BY id`,
       [id, copy.id],
     );
     await tx.query(
@@ -154,9 +155,10 @@ export const ActivityInput = z.object({
   images: z
     .array(
       z.object({
-        url: z.url("URL immagine non valido").max(2000),
+        url: z.url({ protocol: /^https?$/, error: "URL immagine non valido" }).max(2000),
+        cloudinary_public_id: z.string().max(255).nullish().transform((value) => value ?? null),
         thumbnail_url: z.union([z.literal(""), z.url({ protocol: /^https?$/ }).max(2000)]).nullish().transform((value) => value || null),
-        description: optionalText,
+        description: z.string().trim().min(1, "Inserisci il testo alternativo").max(500),
         is_main: z.boolean(),
       }),
     )
@@ -170,14 +172,14 @@ const COLUMNS = [
 ] as const;
 
 export type ActivityRecord = { id: number } & Omit<ActivityInput, "images"> & {
-  images: ActivityInput["images"];
+  images: (Omit<ActivityInput["images"][number], "description"> & { description: string | null })[];
 };
 
 export async function getActivity(id: number): Promise<ActivityRecord | null> {
   const row = await queryOne<ActivityRecord>(
     `SELECT a.id, ${COLUMNS.map((c) => `a.${c}`).join(", ")},
             COALESCE((SELECT jsonb_agg(jsonb_build_object('url', i.image_url, 'thumbnail_url', i.thumbnail_url, 'description', i.description,
-                            'is_main', COALESCE(i.is_main, false)) ORDER BY i.is_main DESC NULLS LAST, i.id)
+                            'cloudinary_public_id', i.cloudinary_public_id, 'is_main', COALESCE(i.is_main, false)) ORDER BY i.id)
                         FROM activity_images i WHERE i.activity_id = a.id), '[]') AS images
        FROM activities a WHERE a.id = $1`,
     [id],
@@ -187,6 +189,18 @@ export async function getActivity(id: number): Promise<ActivityRecord | null> {
 }
 
 export async function saveActivity(id: number | null, input: ActivityInput, actor?: AdminSession): Promise<number> {
+  const uploads = input.images.filter((image) => image.cloudinary_public_id);
+  if (uploads.length) {
+    const existing = id === null ? [] : await query<{ image_url: string; cloudinary_public_id: string }>(
+      "SELECT image_url, cloudinary_public_id FROM activity_images WHERE activity_id = $1 AND cloudinary_public_id IS NOT NULL", [id],
+    );
+    const verified = await Promise.all(uploads.map((image) =>
+      existing.some((row) => row.cloudinary_public_id === image.cloudinary_public_id && row.image_url === image.url)
+      || (id !== null && verifyActivityUpload(id, image.cloudinary_public_id!, image.url)),
+    ));
+    if (verified.some((valid) => !valid)) throw new Error("invalid_upload");
+  }
+
   // Exactly one main image when there are images.
   const images = input.images.map((img) => ({ ...img, is_main: false }));
   const main = input.images.findIndex((i) => i.is_main);
@@ -227,10 +241,11 @@ export async function saveActivity(id: number | null, input: ActivityInput, acto
     }
     if (images.length) {
       await tx.query(
-        `INSERT INTO activity_images (activity_id, image_url, thumbnail_url, description, is_main)
-         SELECT $1, url, thumbnail_url, description, is_main
-           FROM unnest($2::text[], $3::text[], $4::text[], $5::boolean[]) AS image(url, thumbnail_url, description, is_main)`,
-        [activityId, images.map((i) => i.url), images.map((i) => i.thumbnail_url), images.map((i) => i.description), images.map((i) => i.is_main)],
+        `INSERT INTO activity_images (activity_id, image_url, thumbnail_url, description, is_main, cloudinary_public_id)
+         SELECT $1, url, thumbnail_url, description, is_main, public_id
+           FROM unnest($2::text[], $3::text[], $4::text[], $5::boolean[], $6::text[]) WITH ORDINALITY AS image(url, thumbnail_url, description, is_main, public_id, position)
+          ORDER BY position`,
+        [activityId, images.map((i) => i.url), images.map((i) => i.thumbnail_url), images.map((i) => i.description), images.map((i) => i.is_main), images.map((i) => i.cloudinary_public_id)],
       );
     }
     return activityId;

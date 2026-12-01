@@ -1,5 +1,6 @@
 "use client";
 
+import { imageUrl } from "@/lib/image-url";
 import { useEffect, useRef, useState } from "react";
 import { STRINGS, type Lang } from "@/lib/i18n";
 import type { ActivityCard, MapPoint } from "@/lib/types";
@@ -60,7 +61,7 @@ export function PlaceSheet({ point, lang, km, onBack, onAsk }: {
       <button type="button" onClick={onBack} className="text-sm font-medium text-lagoon-700 hover:underline">← {copy.list}</button>
       {photo && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={photo} alt={card?.images[0]?.alt ?? ""} className="aspect-[16/8] w-full rounded-2xl object-cover" />
+        <img src={imageUrl(photo, { w: 480, h: 240, dpr: true })} alt={card?.images[0]?.alt ?? ""} className="aspect-[16/8] w-full rounded-2xl object-cover" />
       )}
       <div>
         <div className="mb-1 flex flex-wrap items-center gap-2 text-xs font-medium text-lagoon-700">
@@ -104,7 +105,7 @@ export function PlaceSheet({ point, lang, km, onBack, onAsk }: {
           {card.images.length > 0 && <div className="mt-4 grid grid-cols-2 gap-2">
             {card.images.map((image, index) => (
               // eslint-disable-next-line @next/next/no-img-element
-              <img key={index} src={image.url} alt={image.alt ?? ""} loading="lazy" className="aspect-[4/3] w-full rounded-lg object-cover" />
+              <img key={index} src={imageUrl(image.url, { w: 320, h: 240 })} alt={image.alt ?? ""} loading="lazy" className="aspect-[4/3] w-full rounded-lg object-cover" />
             ))}
           </div>}
           <div className="mt-4 flex flex-wrap gap-2">

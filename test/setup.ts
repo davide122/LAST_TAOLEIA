@@ -12,7 +12,7 @@ async function seedDatabase() {
   const db = await PGlite.create({ extensions: { pg_trgm } });
   try {
     await db.exec(await readFile(path.join(root, "test/fixtures/legacy-schema.sql"), "utf8"));
-    for (const file of ["001_baseline.sql", "002_sponsorship.sql", "003_backoffice.sql"]) {
+    for (const file of ["001_baseline.sql", "002_sponsorship.sql", "003_backoffice.sql", "004_activity_images.sql"]) {
       const sql = await readFile(path.join(root, "db/migrations", file), "utf8");
       await db.exec(sql);
       await db.exec(sql);

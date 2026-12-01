@@ -1,5 +1,6 @@
 "use client";
 
+import { imageUrl } from "@/lib/image-url";
 import "leaflet/dist/leaflet.css";
 import "./map.css";
 import Link from "next/link";
@@ -240,7 +241,7 @@ export default function MapView({ lang, onAsk }: { lang: Lang; onAsk: (name: str
                         {route ? <span className="grid size-9 shrink-0 place-items-center rounded-full text-sm font-semibold text-white" style={{ backgroundColor: style.color }}>{position + 1}</span> :
                           point.image ? (
                             // eslint-disable-next-line @next/next/no-img-element
-                            <img src={point.image} alt="" className="size-11 shrink-0 rounded-lg object-cover" loading="lazy" />
+                            <img src={imageUrl(point.image, { w: 88, h: 88 })} alt="" className="size-11 shrink-0 rounded-lg object-cover" loading="lazy" />
                           ) : <span className="grid size-11 shrink-0 place-items-center rounded-lg text-white" style={{ backgroundColor: style.color }}>
                             <svg viewBox="0 0 24 24" className="size-5" aria-hidden fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={style.icon} /></svg>
                           </span>}

@@ -1,3 +1,4 @@
+import { cloudinaryConfigured } from "@/server/activities/cloudinary";
 import { requireAdminPage } from "@/server/auth/guard";
 import Link from "next/link";
 import { listCategories } from "@/server/admin/activities";
@@ -12,7 +13,7 @@ export default async function NewActivityPage() {
     <>
       <Link href="/admin/activities" className="text-sm text-lagoon-700 hover:underline">← Attività</Link>
       <PageHeader title="Nuova attività" subtitle="Scrivi in italiano: le altre lingue si generano dopo il salvataggio." />
-      <ActivityForm categories={categories} action={saveActivityAction.bind(null, null)} />
+      <ActivityForm uploadsEnabled={cloudinaryConfigured()} categories={categories} action={saveActivityAction.bind(null, null)} />
     </>
   );
 }

@@ -133,8 +133,8 @@ describe("admin data", () => {
       name: "Museo di prova",
       category: "Musei",
       images: [
-        { url: "https://example.com/a.jpg", description: null, is_main: false },
-        { url: "https://example.com/b.jpg", description: null, is_main: false },
+        { url: "https://example.com/a.jpg", description: "Facciata", is_main: false },
+        { url: "https://example.com/b.jpg", description: "Ingresso", is_main: false },
       ],
     });
     const id = await saveActivity(null, input);

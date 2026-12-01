@@ -1,11 +1,13 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { ActionMessage, SubmitButton } from "@/features/admin/forms";
+import { ActionMessage } from "@/features/admin/forms";
 import { initialState, type ActionState } from "@/features/admin/action-state";
 import { Button, Field, inputClass, Panel } from "@/features/admin/ui";
 import { ActivityPreview } from "@/features/admin/ActivityPreview";
 import { useUnsavedChanges } from "@/features/admin/unsaved";
+import { imageUrl } from "@/lib/image-url";
+import { ImageUpload } from "./ImageUpload";
 import type { ActivityCard } from "@/lib/types";
 import type { ActivityRecord } from "@/server/admin/activities";
 
@@ -22,11 +24,14 @@ export function ActivityForm({
   initial,
   categories,
   action,
+  uploadsEnabled,
 }: {
   initial?: ActivityRecord;
   categories: string[];
+  uploadsEnabled: boolean;
   action: (prev: ActionState, form: FormData) => Promise<ActionState>;
 }) {
+  const [uploading, setUploading] = useState(false);
   const [values, setValues] = useState<Values>(initial ?? EMPTY);
   const [saved, setSaved] = useState(() => JSON.stringify(initial ?? EMPTY));
   const serialized = JSON.stringify(values);
@@ -62,7 +67,7 @@ export function ActivityForm({
 
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(16rem,0.55fr)]">
-      <form action={formAction}>
+      <form action={formAction} onSubmit={(event) => { if (uploading) event.preventDefault(); }}>
         <input type="hidden" name="payload" value={serialized} />
         <fieldset disabled={pending} className="min-w-0 space-y-6">
           <ActionMessage state={state} />
@@ -135,12 +140,17 @@ export function ActivityForm({
               <Button
                 size="sm"
                 variant="ghost"
-                onClick={() => setValues((v) => ({ ...v, images: [...v.images, { url: "", thumbnail_url: null, description: null, is_main: v.images.length === 0 }] }))}
+                disabled={uploading || values.images.length >= 30}
+                onClick={() => setValues((v) => ({ ...v, images: [...v.images, { url: "", cloudinary_public_id: null, thumbnail_url: null, description: null, is_main: v.images.length === 0 }] }))}
               >
-                Aggiungi immagine
+                Aggiungi da URL
               </Button>
             }
           >
+            <ImageUpload activityId={initial?.id} enabled={uploadsEnabled} remaining={30 - values.images.length}
+              onBusy={setUploading} onUploaded={(image) => setValues((v) => ({
+                ...v, images: [...v.images, { ...image, thumbnail_url: null, description: null, is_main: v.images.length === 0 }],
+              }))} />
             {values.images.length === 0 ? (
               <p className="text-sm text-lagoon-700/60">Nessuna immagine.</p>
             ) : (
@@ -149,23 +159,22 @@ export function ActivityForm({
                   <li key={i} className="flex flex-wrap items-start gap-3 rounded-xl bg-sand-50 p-3">
                     {img.url ? (
                       // eslint-disable-next-line @next/next/no-img-element
-                      <img src={img.url} alt="" className="size-20 rounded-lg object-cover" />
+                      <img src={imageUrl(img.url, { w: 160, h: 160 })} alt="" className="size-20 rounded-lg object-cover" />
                     ) : (
                       <span className="size-20 rounded-lg bg-sand-200" />
                     )}
                     <div className="grid min-w-64 flex-1 gap-2">
-                      <Field label="URL" error={err(`images.${i}.url`)}>
+                      {!img.cloudinary_public_id && <Field label="URL" error={err(`images.${i}.url`)}>
                         <input value={img.url} onChange={(e) => setImage(i, { url: e.target.value })} className={inputClass} placeholder="https://…" />
-                      </Field>
-                      <Field label="URL miniatura" hint="Facoltativo. Usato negli elenchi e sulla mappa." error={err(`images.${i}.thumbnail_url`)}>
+                      </Field>}
+                      {!img.cloudinary_public_id && <Field label="URL miniatura" hint="Facoltativo. Usato negli elenchi e sulla mappa." error={err(`images.${i}.thumbnail_url`)}>
                         <input type="url" value={img.thumbnail_url ?? ""} onChange={(e) => setImage(i, { thumbnail_url: e.target.value })} className={inputClass} placeholder="https://…" />
+                      </Field>}
+                      <Field label="Testo alternativo *" error={err(`images.${i}.description`)}>
+                        <input required maxLength={500} value={img.description ?? ""}
+                          onChange={(e) => setImage(i, { description: e.target.value })}
+                          className={inputClass} placeholder="Descrivi brevemente quello che si vede" />
                       </Field>
-                      <input
-                        value={img.description ?? ""}
-                        onChange={(e) => setImage(i, { description: e.target.value })}
-                        className={inputClass}
-                        placeholder="Descrizione (testo alternativo per l'accessibilità)"
-                      />
                     </div>
                     <div className="flex flex-col items-end gap-2">
                       <label className="flex items-center gap-2 text-sm">
@@ -187,7 +196,7 @@ export function ActivityForm({
           <div className="sticky bottom-4 flex justify-end">
             <div className="flex items-center gap-3 rounded-2xl bg-white/90 p-2 shadow-lg ring-1 ring-lagoon-900/10 backdrop-blur">
               {dirty && <span className="text-xs text-amber-900">Modifiche da salvare</span>}
-              <SubmitButton variant="accent">{initial ? "Salva modifiche" : "Crea attività"}</SubmitButton>
+              <Button type="submit" disabled={uploading} variant="accent">{initial ? "Salva modifiche" : "Crea attività"}</Button>
             </div>
           </div>
         </fieldset>

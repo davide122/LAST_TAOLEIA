@@ -1,3 +1,4 @@
+import { imageUrl } from "@/lib/image-url";
 import type { ActivityCard } from "@/lib/types";
 
 export function ActivityPreview({ card }: { card: ActivityCard }) {
@@ -12,7 +13,7 @@ export function ActivityPreview({ card }: { card: ActivityCard }) {
       <article className="max-h-[75dvh] overflow-auto rounded-3xl bg-lagoon-900 text-sand-50 shadow-sm">
         {image && /^https?:\/\//i.test(image.url) && (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={image.url} alt={image.alt ?? ""} className="aspect-[16/9] w-full object-cover" />
+          <img src={imageUrl(image.url, { w: 420, h: 236 })} alt={image.alt ?? ""} className="aspect-[16/9] w-full object-cover" />
         )}
         <div className="space-y-3 p-5">
           {card.category && <p className="text-xs font-medium text-terracotta-400">{card.category}</p>}
