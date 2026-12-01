@@ -3,7 +3,7 @@ import type { Lang } from "@/lib/i18n";
 import type { ActivityCard } from "@/lib/types";
 import { dateInRome } from "../sponsorship/dates";
 import { getSponsorshipWeights } from "../sponsorship/repository";
-import { findByCategory, findByExactName, findByPatterns, findCategoryMatch, getPartnerFlag, toCard, type ActivityCandidate } from "./repository";
+import { findByCategory, findByExactName, findByPatterns, findCategoryMatch, toCard, type ActivityCandidate } from "./repository";
 import {
   cleanQuery,
   compareActivityRank,
@@ -27,39 +27,19 @@ export type SearchResult =
   | { status: "not_found"; topic: Topic };
 
 type ScoredCandidate = { row: ActivityCandidate; relevance: number };
-type CacheableResult = Extract<SearchResult, { status: "found" | "not_found" }>;
 
-const CACHE_TTL_MS = 5 * 60_000;
 const MIN_SUGGESTION_RELEVANCE = 25;
 const ENTITY_RELEVANCE = 70;
 const REQUEST_RELEVANCE = 45;
 const AMBIGUITY_MARGIN = 12;
 const MAX_OPTIONS = 3;
-const cache = new Map<string, { at: number; result: CacheableResult }>();
 
 /** Resolves a specific activity or offers choices when a single card would be premature. */
 export async function searchActivity(rawQuery: string, lang: Lang): Promise<SearchResult> {
   const cleaned = cleanQuery(rawQuery);
   if (!cleaned) return { status: "not_found", topic: null };
 
-  const key = `${lang}:${cleaned.toLowerCase()}`;
-  const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
-    if (hit.result.status !== "found") return hit.result;
-    // Disclosure follows live payments and settings even when a card is cached.
-    const card = { ...hit.result.card };
-    delete card.partner;
-    if (await getPartnerFlag(card.id)) card.partner = true;
-    return { status: "found", card };
-  }
-
-  const result = await resolve(cleaned, lang, dateInRome());
-  // Ranked options use live payments and the current calendar date.
-  if (result.status === "found" || result.status === "not_found") {
-    cache.set(key, { at: Date.now(), result });
-    if (cache.size > 500) cache.delete(cache.keys().next().value!);
-  }
-  return result;
+  return resolve(cleaned, lang, dateInRome());
 }
 
 async function resolve(cleaned: string, lang: Lang, today: string): Promise<SearchResult> {
@@ -67,7 +47,10 @@ async function resolve(cleaned: string, lang: Lang, today: string): Promise<Sear
   const stripped = stripCommonPrefix(cleaned);
   const exact = await findByExactName(lang, cleaned);
   const named = exact.length || stripped === cleaned ? exact : await findByExactName(lang, stripped);
-  if (named.length === 1) return { status: "found", card: await toCard(named[0]!, lang) };
+  if (named.length === 1) {
+    const card = await toCard(named[0]!, lang);
+    return card ? { status: "found", card } : { status: "not_found", topic: null };
+  }
   if (named.length > 1) {
     return ambiguous(named.map((row) => ({ row, relevance: ENTITY_RELEVANCE })), ENTITY_RELEVANCE, today);
   }
@@ -89,7 +72,8 @@ async function resolve(cleaned: string, lang: Lang, today: string): Promise<Sear
 
   if (!best || best.relevance < threshold) return { status: "not_found", topic };
   if (second && best.relevance - second.relevance < AMBIGUITY_MARGIN) return ambiguous(scored, threshold, today);
-  return { status: "found", card: await toCard(best.row, lang) };
+  const card = await toCard(best.row, lang);
+  return card ? { status: "found", card } : { status: "not_found", topic };
 }
 
 export async function suggestPlaces(rawTopic: string, max: number, lang: Lang, today = dateInRome()): Promise<PlaceOption[]> {

@@ -1,8 +1,8 @@
 import "server-only";
-import { auditedTransaction } from "./audit";
+import { auditCollection, auditedTransaction } from "./audit";
 import type { AdminSession } from "../auth/session";
 import { z } from "zod";
-import { query, queryOne } from "../db";
+import { query, queryOne, type Tx } from "../db";
 
 const optionalLabel = z.string().trim().max(120).nullish().transform((value) => value || null);
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Orario non valido (HH:MM)");
@@ -68,10 +68,19 @@ export async function getItinerary(id: number): Promise<(ItineraryInput & { id: 
   return { ...it, description: it.description, cover_image: it.cover_image, stops };
 }
 
+function readStops(tx: Tx, id: number) {
+  return tx.query(
+    `SELECT title, day_index, start_time, end_time, description, activity_id, activity_link_manual
+       FROM itinerary_activities WHERE itinerary_id = $1 ORDER BY day_index, start_time, id`,
+    [id],
+  );
+}
+
 export async function saveItinerary(id: number | null, input: ItineraryInput, actor?: AdminSession): Promise<number> {
   return auditedTransaction(actor, async (tx) => {
     const fields = [input.title, input.description, input.days, input.cover_image, input.published, input.audience, input.duration_label];
     let itineraryId: number;
+    let previousStops: Awaited<ReturnType<typeof readStops>> = [];
     if (id === null) {
       const rows = await tx.query<{ id: number }>(
         `INSERT INTO itineraries (title, description, days, cover_image, published, audience, duration_label) VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
@@ -86,6 +95,7 @@ export async function saveItinerary(id: number | null, input: ItineraryInput, ac
       );
       if (!rows[0]) throw new Error("not_found");
       itineraryId = id;
+      if (actor) previousStops = await readStops(tx, id);
       await tx.query(`DELETE FROM itinerary_activities WHERE itinerary_id = $1`, [id]);
     }
     if (input.stops.length) {
@@ -102,6 +112,7 @@ export async function saveItinerary(id: number | null, input: ItineraryInput, ac
         [itineraryId, JSON.stringify(input.stops)],
       );
     }
+    if (actor) await auditCollection(tx, "itinerary", itineraryId, "stops", previousStops, await readStops(tx, itineraryId));
     return itineraryId;
   });
 }

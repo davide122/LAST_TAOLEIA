@@ -2,6 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { ActionMessage, SubmitButton } from "@/features/admin/forms";
+import { useUnsavedChanges } from "@/features/admin/unsaved";
 import { initialState, type ActionState } from "@/features/admin/action-state";
 import { Button, Field, inputClass, Panel } from "@/features/admin/ui";
 
@@ -21,7 +22,15 @@ export function ItineraryForm({
   action: (prev: ActionState, form: FormData) => Promise<ActionState>;
 }) {
   const [v, setV] = useState<ItineraryInput>(initial ?? EMPTY);
-  const [state, formAction] = useActionState(action, initialState);
+  const [saved, setSaved] = useState(() => JSON.stringify(initial ?? EMPTY));
+  const dirty = saved !== JSON.stringify(v);
+  useUnsavedChanges(dirty);
+  const [state, formAction] = useActionState(async (previous: ActionState, data: FormData) => {
+    const snapshot = JSON.stringify(v);
+    const outcome = await action(previous, data);
+    if (outcome.ok) setSaved(snapshot);
+    return outcome;
+  }, initialState);
   const err = (k: string) => state.fieldErrors?.[k];
 
   const payload = {
@@ -85,10 +94,12 @@ export function ItineraryForm({
             key={day}
             title={`Giorno ${day + 1}`}
             actions={
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="ghost" onClick={() => addStop(day)}>Aggiungi tappa</Button>
                 {v.days > 1 && (
-                  <Button size="sm" variant="danger" onClick={() => removeDay(day)}>Rimuovi giorno</Button>
+                  <Button size="sm" variant="danger" onClick={() => {
+                    if (!stops.length || window.confirm(`Rimuovere il giorno ${day + 1} e tutte le sue tappe?`)) removeDay(day);
+                  }}>Rimuovi giorno</Button>
                 )}
               </div>
             }
@@ -109,7 +120,11 @@ export function ItineraryForm({
                       <input value={s.title} onChange={(e) => updateStop(i, { title: e.target.value })} className={inputClass} placeholder="Teatro Antico" />
                     </Field>
                     <div className="flex items-end">
-                      <Button size="sm" variant="danger" onClick={() => setV((x) => ({ ...x, stops: x.stops.filter((_, j) => j !== i) }))}>Rimuovi</Button>
+                      <Button size="sm" variant="danger" onClick={() => {
+                        if (!s.title.trim() || window.confirm(`Rimuovere la tappa “${s.title}”?`)) {
+                          setV((x) => ({ ...x, stops: x.stops.filter((_, j) => j !== i) }));
+                        }
+                      }}>Rimuovi</Button>
                     </div>
                     <Field label="Attività collegata" error={err(`stops.${i}.activity_id`)} className="md:col-span-4">
                       <select className={inputClass} value={s.activity_link_manual ? s.activity_id ?? "none" : "auto"}
@@ -137,11 +152,14 @@ export function ItineraryForm({
         );
       })}
 
-      <div className="flex flex-wrap justify-between gap-2">
-        <Button variant="ghost" disabled={v.days >= 14} onClick={() => setV({ ...v, days: v.days + 1 })}>
-          Aggiungi giorno
-        </Button>
-        <SubmitButton variant="accent">{initial ? "Salva itinerario" : "Crea itinerario"}</SubmitButton>
+      <Button variant="ghost" disabled={v.days >= 14} onClick={() => setV({ ...v, days: v.days + 1 })}>
+        Aggiungi giorno
+      </Button>
+      <div className="sticky bottom-2 z-10 flex justify-end sm:bottom-4">
+        <div className="flex items-center gap-3 rounded-2xl bg-white/90 p-2 shadow-lg ring-1 ring-lagoon-900/10 backdrop-blur">
+          {dirty && <span className="text-xs text-amber-900">Modifiche da salvare</span>}
+          <SubmitButton variant="accent">{initial ? "Salva itinerario" : "Crea itinerario"}</SubmitButton>
+        </div>
       </div>
     </form>
   );

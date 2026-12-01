@@ -1,15 +1,16 @@
 import "server-only";
 import { verifyActivityUploads } from "../activities/cloudinary";
-import { auditedTransaction } from "./audit";
+import { auditCollection, auditedTransaction } from "./audit";
 import type { AdminSession } from "../auth/session";
 import { z } from "zod";
-import { attributeSchema, PlaceKindSchema, type PlaceAttributes } from "@/lib/place-kinds";
+import { attributeSchema, PLACE_KINDS, PlaceKindSchema, usesStandardField, type PlaceAttributes } from "@/lib/place-kinds";
 import { LANGUAGES, type Lang } from "@/lib/i18n";
-import { query, queryOne } from "../db";
+import { query, queryOne, type Tx } from "../db";
 import { translateFields } from "../ai/translate";
 import { resolveCoordinates } from "../activities/geo";
+import { listCategories as guideCategories } from "../activities/categories";
 import { dateInRome } from "../sponsorship/dates";
-import { EXPIRY_WINDOW_DAYS, SPONSORSHIP_DATES_SQL, type SponsorshipDates, SponsorshipFilter } from "./sponsorship";
+import { EXPIRY_WINDOW_DAYS, SPONSORSHIP_DATES_SQL, insertActivityPayment, type PaymentInput, type SponsorshipDates, SponsorshipFilter } from "./sponsorship";
 
 export type ActivityListItem = SponsorshipDates & {
   id: number;
@@ -22,6 +23,11 @@ export type ActivityListItem = SponsorshipDates & {
   has_description: boolean;
   has_audio: boolean;
   translations: string[];
+  published: boolean;
+  can_resolve_position: boolean;
+  has_kind: boolean;
+  has_hours: boolean;
+  completeness: number;
 };
 
 const PAGE_SIZE = 50;
@@ -37,6 +43,8 @@ export const ActivityListFilters = z.object({
   category: z.string().trim().max(100).catch(""),
   sponsorship: SponsorshipFilter.optional().catch(undefined),
   sort: z.enum(["name", "category", "updated", "sponsorship"]).catch("name"),
+  completeness: z.literal("incomplete").optional().catch(undefined),
+  publication: z.literal("draft").optional().catch(undefined),
   page: z.coerce.number().int().min(1).max(100_000).catch(1),
 });
 type ListOptions = z.infer<typeof ActivityListFilters>;
@@ -45,35 +53,58 @@ export async function listActivities(opts: Partial<ListOptions>, showSponsorship
   const page = opts.page ?? 1;
   const sort = !showSponsorship && opts.sort === "sponsorship" ? "name" : opts.sort ?? "name";
   const sponsorship = showSponsorship ? opts.sponsorship : undefined;
+  const translationLanguages = LANGUAGES.filter((lang) => lang !== "it");
+  const withoutHours = Object.keys(PLACE_KINDS).filter((kind) => !usesStandardField(PlaceKindSchema.parse(kind), "opening_hours"));
   const result = await queryOne<{ items: ActivityListItem[]; total: number }>(
     `WITH ${showSponsorship ? `sponsorship AS (${SPONSORSHIP_DATES_SQL}),` : ""}
-     filtered AS (
+     eligible AS (
        SELECT a.id, row_number() OVER (ORDER BY ${SORTS[sort]}) AS position,
               ${showSponsorship ? "s.active_until::text, s.expired_on::text" : "NULL::text AS active_until, NULL::text AS expired_on"}
          FROM activities a
          ${showSponsorship ? "LEFT JOIN sponsorship s ON s.activity_id = a.id" : "CROSS JOIN (SELECT $1::date) AS calendar"}
         WHERE ($2 = '' OR a.name ILIKE $2 OR a.address ILIKE $2)
           AND ($3 = '' OR a.category = $3)
+          AND (NOT $11::boolean OR NOT a.published)
           ${showSponsorship ? `AND ($4::text IS NULL
             OR ($4 = 'active' AND s.active_until IS NOT NULL)
             OR ($4 = 'expiring' AND s.active_until <= $1::date + $7::int)
             OR ($4 = 'expired' AND s.active_until IS NULL AND s.expired_on IS NOT NULL))`
             : "AND $4::text IS NULL AND $7::int > 0"}
-     ), paged AS (
-       SELECT * FROM filtered ORDER BY position LIMIT $5 OFFSET $6
+     ), candidates AS (
+       SELECT * FROM eligible ORDER BY position
+        LIMIT CASE WHEN $8::boolean THEN NULL ELSE $5::int END
+        OFFSET CASE WHEN $8::boolean THEN 0 ELSE $6::int END
+     ), checks AS (
+       SELECT a.id, a.name, a.category, a.address, a.updated_at::text, a.published, e.active_until, e.expired_on, e.position,
+              (SELECT COALESCE(NULLIF(thumbnail_url, ''), image_url) FROM activity_images i
+                WHERE i.activity_id = a.id AND NULLIF(btrim(image_url), '') IS NOT NULL
+                ORDER BY is_main DESC NULLS LAST, id LIMIT 1) AS image,
+              (a.latitude BETWEEN -90 AND 90 AND a.longitude BETWEEN -180 AND 180) IS TRUE AS has_coordinates,
+              NULLIF(btrim(a.google_maps_url), '') IS NOT NULL AS can_resolve_position,
+              NULLIF(btrim(a.description), '') IS NOT NULL AS has_description,
+              NULLIF(btrim(a.audio_guide_text), '') IS NOT NULL AS has_audio,
+              NULLIF(btrim(a.kind), '') IS NOT NULL AS has_kind,
+              (NULLIF(btrim(a.opening_hours), '') IS NOT NULL OR COALESCE(a.kind = ANY($10::text[]), false)) AS has_hours,
+              ARRAY(SELECT t.language_code FROM activity_translations t
+                     WHERE t.activity_id = a.id AND t.language_code = ANY($9::text[])
+                       AND NULLIF(btrim(t.name), '') IS NOT NULL AND NULLIF(btrim(t.description), '') IS NOT NULL
+                       AND (NULLIF(btrim(a.audio_guide_text), '') IS NULL OR NULLIF(btrim(t.audio_guide_text), '') IS NOT NULL)
+                     ORDER BY t.language_code) AS translations
+         FROM candidates e JOIN activities a ON a.id = e.id
+     ), scored AS (
+       SELECT checks.*, ((image IS NOT NULL)::int + has_coordinates::int + has_description::int + has_audio::int +
+              has_kind::int + has_hours::int + (cardinality(translations) = cardinality($9::text[]))::int) AS completeness
+         FROM checks
+     ), filtered AS (
+       SELECT * FROM scored WHERE NOT $8::boolean OR completeness < 7
      ), items AS (
-       SELECT a.id, a.name, a.category, a.address, a.updated_at::text, p.active_until, p.expired_on, p.position,
-              (SELECT COALESCE(NULLIF(thumbnail_url, ''), image_url) FROM activity_images i WHERE i.activity_id = a.id ORDER BY is_main DESC NULLS LAST, id LIMIT 1) AS image,
-              (a.latitude IS NOT NULL AND a.longitude IS NOT NULL) AS has_coordinates,
-              (NULLIF(btrim(a.description), '') IS NOT NULL) AS has_description,
-              (NULLIF(btrim(a.audio_guide_text), '') IS NOT NULL) AS has_audio,
-              ARRAY(SELECT t.language_code FROM activity_translations t WHERE t.activity_id = a.id ORDER BY t.language_code) AS translations
-         FROM paged p JOIN activities a ON a.id = p.id
+       SELECT * FROM filtered ORDER BY position LIMIT $5 OFFSET CASE WHEN $8::boolean THEN $6::int ELSE 0 END
      )
      SELECT COALESCE((SELECT jsonb_agg(to_jsonb(items) - 'position' ORDER BY position) FROM items), '[]') AS items,
-            (SELECT count(*)::int FROM filtered) AS total`,
+            CASE WHEN $8::boolean THEN (SELECT count(*)::int FROM filtered)
+                 ELSE (SELECT count(*)::int FROM eligible) END AS total`,
     [dateInRome(), opts.q ? `%${opts.q}%` : "", opts.category ?? "", sponsorship ?? null, PAGE_SIZE,
-      (page - 1) * PAGE_SIZE, EXPIRY_WINDOW_DAYS],
+      (page - 1) * PAGE_SIZE, EXPIRY_WINDOW_DAYS, opts.completeness === "incomplete", translationLanguages, withoutHours, opts.publication === "draft"],
   );
   return { items: result?.items ?? [], total: result?.total ?? 0, pageSize: PAGE_SIZE };
 }
@@ -99,8 +130,10 @@ export async function duplicateActivity(id: number, actor: AdminSession) {
   const columns = [...COLUMNS.filter((c) => c !== "name"), "latitude", "longitude"];
   return auditedTransaction(actor, async (tx) => {
     const [copy] = await tx.query<{ id: number }>(
-      `INSERT INTO activities (name, ${columns.join(", ")})
-       SELECT left(name, 247) || ' (copia)', ${columns.join(", ")} FROM activities WHERE id = $1 FOR SHARE
+      `INSERT INTO activities (name, ${columns.join(", ")}, published)
+       SELECT left(name, 247) || ' (copia)', ${columns.join(", ")},
+              current_setting('taoleia.actor_role', true) IS DISTINCT FROM 'editor'
+         FROM activities WHERE id = $1 FOR SHARE
        RETURNING id`,
       [id],
     );
@@ -116,11 +149,14 @@ export async function duplicateActivity(id: number, actor: AdminSession) {
          FROM activity_translations WHERE activity_id = $1`,
       [id, copy.id],
     );
+    await auditCollection(tx, "activity", copy.id, "images", [], await readActivityImages(tx, copy.id));
     return copy.id;
   });
 }
 
-export { listCategories } from "../activities/categories";
+export function listCategories() {
+  return guideCategories(true);
+}
 
 /* ---------- create / update ---------- */
 
@@ -181,13 +217,13 @@ const COLUMNS = [
   "audio_guide_text", "menu", "prices", "opening_hours", "ticket_info", "offers", "specialties", "proposals", "kind", "attributes",
 ] as const;
 
-export type ActivityRecord = { id: number } & Omit<ActivityInput, "images"> & {
+export type ActivityRecord = { id: number; published: boolean; updated_at: string | null } & Omit<ActivityInput, "images"> & {
   images: (Omit<ActivityInput["images"][number], "description"> & { description: string | null })[];
 };
 
 export async function getActivity(id: number): Promise<ActivityRecord | null> {
   const row = await queryOne<ActivityRecord>(
-    `SELECT a.id, ${COLUMNS.map((c) => `a.${c}`).join(", ")},
+    `SELECT a.id, a.published, a.updated_at::text, ${COLUMNS.map((c) => `a.${c}`).join(", ")},
             COALESCE((SELECT jsonb_agg(jsonb_build_object('url', i.image_url, 'thumbnail_url', i.thumbnail_url, 'description', i.description,
                             'cloudinary_public_id', i.cloudinary_public_id, 'is_main', COALESCE(i.is_main, false)) ORDER BY i.id)
                         FROM activity_images i WHERE i.activity_id = a.id), '[]') AS images
@@ -201,7 +237,38 @@ export async function getActivity(id: number): Promise<ActivityRecord | null> {
   return row;
 }
 
-export async function saveActivity(id: number | null, input: ActivityInput, actor?: AdminSession): Promise<number> {
+type StoredImage = {
+  image_url: string;
+  thumbnail_url: string | null;
+  description: string | null;
+  is_main: boolean;
+  cloudinary_public_id: string | null;
+};
+
+export function readActivityImages(tx: Tx, id: number) {
+  return tx.query<StoredImage>(
+    `SELECT image_url, thumbnail_url, description, COALESCE(is_main, false) AS is_main, cloudinary_public_id
+       FROM activity_images WHERE activity_id = $1 ORDER BY id`,
+    [id],
+  );
+}
+
+export async function replaceActivityImages(tx: Tx, id: number, images: StoredImage[]) {
+  await tx.query("DELETE FROM activity_images WHERE activity_id = $1", [id]);
+  if (!images.length) return;
+  await tx.query(
+    `INSERT INTO activity_images (activity_id, image_url, thumbnail_url, description, is_main, cloudinary_public_id)
+     SELECT $1, url, thumbnail_url, description, is_main, public_id
+       FROM unnest($2::text[], $3::text[], $4::text[], $5::boolean[], $6::text[]) WITH ORDINALITY AS image(url, thumbnail_url, description, is_main, public_id, position)
+      ORDER BY position`,
+    [id, images.map((i) => i.image_url), images.map((i) => i.thumbnail_url), images.map((i) => i.description),
+      images.map((i) => i.is_main), images.map((i) => i.cloudinary_public_id)],
+  );
+}
+
+export async function saveActivity(id: number | null, input: ActivityInput, actor?: AdminSession, payment?: PaymentInput): Promise<number> {
+  if (payment && (id !== null || !actor)) throw new Error("Pagamento consentito alla creazione.");
+
   const uploads = input.images.flatMap(({ cloudinary_public_id, url }) => cloudinary_public_id ? [{ cloudinary_public_id, url }] : []);
   if (uploads.length) {
     if (id === null) throw new Error("invalid_upload");
@@ -235,9 +302,12 @@ export async function saveActivity(id: number | null, input: ActivityInput, acto
       coords?.[1] ?? null,
     ];
     let activityId: number;
+    let previousImages: Awaited<ReturnType<typeof readActivityImages>> = [];
     if (id === null) {
       const rows = await tx.query<{ id: number }>(
-        `INSERT INTO activities (${allColumns.join(", ")}) VALUES (${allColumns.map((_, i) => `$${i + 1}`).join(", ")}) RETURNING id`,
+        `INSERT INTO activities (${allColumns.join(", ")}, published)
+         VALUES (${allColumns.map((_, i) => `$${i + 1}`).join(", ")},
+                 current_setting('taoleia.actor_role', true) IS DISTINCT FROM 'editor') RETURNING id`,
         values,
       );
       activityId = rows[0]!.id;
@@ -249,16 +319,13 @@ export async function saveActivity(id: number | null, input: ActivityInput, acto
       );
       if (!rows[0]) throw new Error("not_found");
       activityId = id;
-      await tx.query(`DELETE FROM activity_images WHERE activity_id = $1`, [id]);
+      if (actor) previousImages = await readActivityImages(tx, id);
     }
-    if (images.length) {
-      await tx.query(
-        `INSERT INTO activity_images (activity_id, image_url, thumbnail_url, description, is_main, cloudinary_public_id)
-         SELECT $1, url, thumbnail_url, description, is_main, public_id
-           FROM unnest($2::text[], $3::text[], $4::text[], $5::boolean[], $6::text[]) WITH ORDINALITY AS image(url, thumbnail_url, description, is_main, public_id, position)
-          ORDER BY position`,
-        [activityId, images.map((i) => i.url), images.map((i) => i.thumbnail_url), images.map((i) => i.description), images.map((i) => i.is_main), images.map((i) => i.cloudinary_public_id)],
-      );
+    const nextImages = images.map(({ url, ...image }) => ({ ...image, image_url: url }));
+    await replaceActivityImages(tx, activityId, nextImages);
+    if (actor) {
+      await auditCollection(tx, "activity", activityId, "images", previousImages, nextImages);
+      if (payment) await insertActivityPayment(tx, activityId, actor.userId, payment);
     }
     return activityId;
   });
@@ -291,8 +358,16 @@ export async function backfillCoordinates(actor?: AdminSession, ids?: number[]):
 }
 
 export async function deleteActivity(id: number, actor?: AdminSession): Promise<void> {
-  // activity_images and activity_translations cascade.
-  await auditedTransaction(actor, (tx) => tx.query(`DELETE FROM activities WHERE id = $1`, [id]));
+  await auditedTransaction(actor, async (tx) => {
+    if (actor) await tx.query(
+      `UPDATE admin_audit_log l SET reviewed_at = now(), reviewed_by = $2, review_decision = 'undo'
+         FROM activity_payments p
+        WHERE l.entity = 'payment' AND l.entity_id = p.id AND p.activity_id = $1
+          AND l.actor_role = 'editor' AND l.reviewed_at IS NULL`,
+      [id, actor.userId],
+    );
+    await tx.query("DELETE FROM activities WHERE id = $1", [id]);
+  });
 }
 
 /* ---------- translations ---------- */

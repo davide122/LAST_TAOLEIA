@@ -14,9 +14,9 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/admin
     if (filters.sort === "sponsorship") filters.sort = "name";
   }
   const [{ items, total, pageSize }, categories] = await Promise.all([listActivities(filters, showSponsorship), listCategories()]);
-  const { q, category, sponsorship, sort, page } = filters;
+  const { q, category, sponsorship, sort, page, completeness, publication } = filters;
   const pages = Math.max(1, Math.ceil(total / pageSize));
-  const href = (target: number) => `/admin/activities?${new URLSearchParams({ q, category, sponsorship: sponsorship ?? "", sort, page: String(target) })}`;
+  const href = (target: number) => `/admin/activities?${new URLSearchParams({ q, category, sponsorship: sponsorship ?? "", sort, completeness: completeness ?? "", publication: publication ?? "", page: String(target) })}`;
 
   return (
     <>
@@ -41,6 +41,18 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/admin
             <option value="expired">Scadute</option>
           </select>
         </label>}
+        <label className="grid gap-1 text-sm">Completezza
+          <select name="completeness" defaultValue={completeness ?? ""} className={inputClass}>
+            <option value="">Tutte</option>
+            <option value="incomplete">Da completare</option>
+          </select>
+        </label>
+        <label className="grid gap-1 text-sm">Pubblicazione
+          <select name="publication" defaultValue={publication ?? ""} className={inputClass}>
+            <option value="">Tutte</option>
+            <option value="draft">Solo bozze</option>
+          </select>
+        </label>
         <label className="grid gap-1 text-sm">Ordina per
           <select name="sort" defaultValue={sort} className={inputClass}>
             <option value="name">Nome</option><option value="category">Categoria</option>

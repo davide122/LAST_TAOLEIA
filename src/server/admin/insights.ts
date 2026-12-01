@@ -27,7 +27,7 @@ export type Overview = {
 export async function getOverview(): Promise<Overview> {
   const n = (sql: string) => safe(async () => (await queryOne<{ n: number }>(sql))?.n ?? 0, 0);
   const [activities, conversations30d, messages30d, cardsOpened30d, subscribers] = await Promise.all([
-    n(`SELECT count(*)::int AS n FROM activities`),
+    n(`SELECT count(*)::int AS n FROM activities WHERE published`),
     n(`SELECT count(*)::int AS n FROM conversations WHERE start_time > now() - interval '30 days'`),
     n(`SELECT count(*)::int AS n FROM conversation_messages WHERE role = 'user' AND timestamp > now() - interval '30 days'`),
     n(`SELECT COALESCE(sum(jsonb_array_length(metadata->'cards')), 0)::int AS n FROM conversation_messages
@@ -35,6 +35,21 @@ export async function getOverview(): Promise<Overview> {
     n(`SELECT count(*)::int AS n FROM emailnova WHERE is_verified = true`),
   ]);
   return { activities, conversations30d, messages30d, cardsOpened30d, subscribers };
+}
+
+export async function getTodayOverview(today: string, showBookings: boolean) {
+  return queryOne<{ conversations: number; cards: number; bookings: number | null }>(
+    `WITH bounds AS (
+       SELECT $1::date::timestamp AT TIME ZONE 'Europe/Rome' AS since,
+              ($1::date + 1)::timestamp AT TIME ZONE 'Europe/Rome' AS until
+     )
+     SELECT (SELECT count(*)::int FROM conversations, bounds WHERE start_time >= since AND start_time < until) AS conversations,
+            (SELECT COALESCE(sum(jsonb_array_length(metadata->'cards')), 0)::int FROM conversation_messages, bounds
+              WHERE timestamp >= since AND timestamp < until AND metadata ? 'cards'
+                AND jsonb_typeof(metadata->'cards') = 'array') AS cards,
+            ${showBookings ? "(SELECT count(*)::int FROM bookings WHERE status = 'pending')" : "NULL::int"} AS bookings`,
+    [today],
+  );
 }
 
 export async function conversationsPerDay(days = 30): Promise<{ day: string; count: number }[]> {

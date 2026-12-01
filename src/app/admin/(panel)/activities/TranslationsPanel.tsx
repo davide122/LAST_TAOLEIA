@@ -101,7 +101,9 @@ export function TranslationsPanel({
               </Field>
             );
           })}
-          <SubmitButton>Salva {lang.toUpperCase()}</SubmitButton>
+          <div className="sticky bottom-2 z-10 flex justify-end sm:bottom-4">
+            <SubmitButton>Salva {lang.toUpperCase()}</SubmitButton>
+          </div>
         </fieldset>
         <ActionMessage state={saveState} />
       </form>

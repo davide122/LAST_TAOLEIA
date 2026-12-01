@@ -62,7 +62,7 @@ export function getPartnerPosition(session: PartnerSession, today = dateInRome()
   }>(
     `WITH peers AS (
        SELECT a.id, owner.category
-         FROM activities owner JOIN activities a ON a.category = owner.category
+         FROM activities owner JOIN activities a ON a.category = owner.category AND a.published
         WHERE owner.id = $1 AND NULLIF(owner.category, '') IS NOT NULL
      ), card_opens AS (
        SELECT p.id AS activity, count(*)::int AS n
@@ -97,7 +97,7 @@ export function getPartnerSponsorship(session: PartnerSession, today = dateInRom
                  THEN p.amount_cents END AS amount_cents
        FROM activities a LEFT JOIN LATERAL (
          SELECT period_start, period_end, plan, currency, amount_cents
-           FROM activity_payments p
+           FROM verified_activity_payments p
           WHERE p.activity_id = $1 AND p.currency = 'EUR' AND $2::date BETWEEN p.period_start AND p.period_end
           ORDER BY p.period_end DESC, p.paid_at DESC, p.id DESC LIMIT 1
        ) p ON true WHERE a.id = $1`,

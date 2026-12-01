@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useOptimistic, useRef, useState, useTransition } from "react";
 import { Badge, Button, formatDate, inputClass } from "@/features/admin/ui";
+import { useToast } from "@/features/admin/ActionToast";
 import { SponsorshipBadge } from "@/features/admin/SponsorshipBadge";
 import type { ActivityListItem } from "@/server/admin/activities";
 import { bulkTranslateActivityAction, changeActivityCategoryAction, resolveActivityPositionAction } from "./actions";
@@ -15,6 +16,7 @@ export function ActivityTable({ items, categories, showSponsorship }: {
   items: ActivityListItem[]; categories: string[]; showSponsorship: boolean;
 }) {
   const router = useRouter();
+  const toast = useToast();
   const [selected, setSelected] = useState<number[]>([]);
   const [category, setCategory] = useState("");
   const [job, start] = useTransition();
@@ -29,13 +31,13 @@ export function ActivityTable({ items, categories, showSponsorship }: {
   const selection = items.filter((item) => selected.includes(item.id));
   const all = items.length > 0 && selection.length === items.length;
 
-  function run(kind: "category" | "translation" | "position") {
-    if (!selection.length || job) return;
-    if (kind === "translation" && !window.confirm(`Tradurre ${selection.length} attività con l’AI? Le traduzioni esistenti verranno sostituite.`)) return;
+  function run(kind: "category" | "translation" | "position", targets = selection) {
+    if (!targets.length || job) return;
+    if (kind === "translation" && !window.confirm(`Tradurre ${targets.length} attività con l’AI? Le traduzioni esistenti verranno sostituite.`)) return;
     cancel.current = false;
     setErrors([]);
     setProgress("Operazione in corso…");
-    const ids = selection.map((item) => item.id);
+    const ids = targets.map((item) => item.id);
     setKind(kind);
 
     start(async () => {
@@ -44,12 +46,17 @@ export function ActivityTable({ items, categories, showSponsorship }: {
           updateCategory({ ids, category: category.trim() });
           const outcome = await changeActivityCategoryAction(ids, category);
           setProgress(outcome.message ?? "");
+          toast(outcome);
+        } else if (kind === "position" && targets.length === 1) {
+          const outcome = await resolveActivityPositionAction(targets[0].id);
+          setProgress(outcome.message ?? "");
+          toast(outcome);
         } else {
           const failures: string[] = [];
           let completed = 0;
-          for (const item of selection) {
+          for (const item of targets) {
             if (cancel.current) break;
-            setProgress(`${completed} / ${selection.length} · ${item.name}`);
+            setProgress(`${completed} / ${targets.length} · ${item.name}`);
             if (kind === "translation") {
               for (const lang of languages) {
                 if (cancel.current) break;
@@ -63,9 +70,12 @@ export function ActivityTable({ items, categories, showSponsorship }: {
             if (!cancel.current || kind === "position") completed++;
           }
           setErrors(failures);
-          setProgress(`${cancel.current ? "Interrotto" : "Terminato"} · ${completed} / ${selection.length} attività elaborate`);
+          if (!cancel.current) toast({ ok: failures.length === 0, message: failures.length
+            ? `${failures.length} operazioni da verificare.` : "Operazione completata." });
+          setProgress(`${cancel.current ? "Interrotto" : "Terminato"} · ${completed} / ${targets.length} attività elaborate`);
         }
       } catch {
+        toast({ ok: false, message: "Operazione interrotta. Riprova." });
         setProgress("Operazione interrotta. Aggiorna l’elenco e riprova sulle righe rimaste.");
       } finally {
         router.refresh();
@@ -94,53 +104,69 @@ export function ActivityTable({ items, categories, showSponsorship }: {
           </details>
         )}
       </div>
-      <div className="overflow-x-auto rounded-2xl bg-white ring-1 ring-lagoon-900/5">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-sand-50 text-xs font-medium text-lagoon-700">
-            <tr>
-              <th className="p-3"><input type="checkbox" aria-label="Seleziona tutte le attività della pagina" disabled={job} checked={all}
-                onChange={() => { setSelected(all ? [] : items.map((item) => item.id)); }} /></th>
-              <th className="p-3">Nome</th>
-              <th className="p-3">Categoria</th>
-              <th className="p-3">Stato scheda</th>
-              {showSponsorship && <th className="p-3">Sponsorizzazione</th>}
-              <th className="p-3">Aggiornata</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-lagoon-900/5">
-            {visibleItems.map((item) => {
-              const missing = languages.filter((lang) => !item.translations.includes(lang));
-              return (
-                <tr key={item.id} className={selected.includes(item.id) ? "bg-sand-50" : "hover:bg-sand-50"}>
-                  <td className="p-3"><input type="checkbox" aria-label={`Seleziona ${item.name}`} disabled={job} checked={selected.includes(item.id)}
-                    onChange={(event) => {
-                                    setSelected(event.target.checked ? [...selected, item.id] : selected.filter((id) => id !== item.id));
-                    }} /></td>
-                  <td className="min-w-48 p-3">
-                    <Link href={`/admin/activities/${item.id}`} prefetch={false} className="flex items-center gap-3 hover:underline">
-                      {item.image ? (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={imageUrl(item.image, { w: 80, h: 80 })} alt="" loading="lazy" className="size-10 shrink-0 rounded-lg object-cover" />
-                      ) : <span className="size-10 shrink-0 rounded-lg bg-sand-200" />}
-                      <span className="font-medium">{item.name}{item.address && <small className="block font-normal text-lagoon-700">{item.address}</small>}</span>
-                    </Link>
-                  </td>
-                  <td className="p-3">{item.category ?? "—"}</td>
-                  <td className="p-3"><div className="flex min-w-32 flex-wrap gap-1">
-                    {!item.has_coordinates && <Badge tone="warn">non in mappa</Badge>}
-                    {!item.image && <Badge tone="warn">senza foto</Badge>}
-                    {!item.has_description && <Badge tone="warn">senza descrizione</Badge>}
-                    {!item.has_audio && <Badge tone="warn">senza testo audioguida</Badge>}
-                    {missing.length ? <Badge tone="warn">manca {missing.join(", ")}</Badge> : <Badge tone="good">tradotta</Badge>}
-                  </div></td>
-                  {showSponsorship && <td className="p-3"><SponsorshipBadge {...item} /></td>}
-                  <td className="p-3">{formatDate(item.updated_at)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <div className="flex items-center gap-2 rounded-t-xl bg-sand-50 p-3 text-xs font-medium text-lagoon-700">
+        <label className="flex items-center gap-2">
+          <input type="checkbox" disabled={job} checked={all}
+            onChange={() => setSelected(all ? [] : items.map((item) => item.id))} />
+          Seleziona tutte le attività della pagina
+        </label>
       </div>
+      <ul className="grid gap-3 md:gap-0 md:divide-y md:divide-lagoon-900/10 md:rounded-b-2xl md:bg-white">
+        {visibleItems.map((item) => {
+          const missing = languages.filter((lang) => !item.translations.includes(lang));
+          const href = `/admin/activities/${item.id}`;
+          const fixes = [
+            [!item.image, "Foto", "immagini"],
+            [!item.has_description, "Descrizione", "contenuti"],
+            [!item.has_audio, "Audioguida", "contenuti"],
+            [!item.has_coordinates, "Posizione", "info"],
+            [missing.length > 0, `Traduzioni ${missing.join(", ").toUpperCase()}`, "traduzioni"],
+            [!item.has_kind, "Tipo di luogo", "info"],
+            [!item.has_hours, "Orari", "dettagli"],
+          ] as const;
+          return (
+            <li key={item.id} className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 rounded-xl p-3 text-sm
+              ring-1 ring-lagoon-900/5 md:grid-cols-[auto_minmax(0,1.3fr)_minmax(0,1fr)_minmax(6rem,auto)] md:rounded-none md:ring-0
+              ${selected.includes(item.id) ? "bg-sand-50" : "bg-white"}`}>
+              <input type="checkbox" aria-label={`Seleziona ${item.name}`} disabled={job} checked={selected.includes(item.id)} className="mt-1"
+                onChange={(event) => {
+                  const checked = event.target.checked;
+                  setSelected((current) => checked ? [...current, item.id] : current.filter((id) => id !== item.id));
+                }} />
+              <div className="min-w-0 space-y-2">
+                <Link href={href} prefetch={false} className="flex items-center gap-3 hover:underline">
+                  {item.image && (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={imageUrl(item.image, { w: 80, h: 80 })} alt="" loading="lazy" className="size-10 shrink-0 rounded-lg object-cover" />
+                  )}
+                  <span className="min-w-0 font-semibold [overflow-wrap:anywhere]">{item.name}
+                    {item.address && <small className="block font-normal text-lagoon-700">{item.address}</small>}
+                  </span>
+                </Link>
+                <div className="flex flex-wrap gap-1">
+                  {item.category && <Badge>{item.category}</Badge>}
+                  {!item.published && <Badge tone="warn">Bozza</Badge>}
+                </div>
+              </div>
+              <div className="col-start-2 min-w-0 md:col-start-auto">
+                <strong className="text-sm">Completezza {item.completeness}/7</strong>
+                <div className="mt-1 flex flex-wrap items-center gap-1 text-xs">
+                  {fixes.filter(([needed]) => needed).map(([, label, section]) =>
+                    <Link key={label} href={`${href}#${section}`} prefetch={false} className="rounded-full bg-amber-50 px-2 py-1 text-amber-900 underline">{label}</Link>
+                  )}
+                  {!item.has_coordinates && item.can_resolve_position && (
+                    <Button size="sm" variant="ghost" disabled={job} onClick={() => run("position", [item])}>Ricalcola posizione</Button>
+                  )}
+                </div>
+              </div>
+              <div className="col-start-2 flex flex-wrap gap-2 text-xs text-lagoon-700 md:col-start-auto md:flex-col md:items-end">
+                {showSponsorship && <SponsorshipBadge {...item} />}
+                <span>Aggiornata {formatDate(item.updated_at)}</span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </>
   );
 }

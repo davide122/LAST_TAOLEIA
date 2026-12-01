@@ -19,34 +19,22 @@ export default async function NewsletterPage() {
       {subscribers.length === 0 ? (
         <EmptyState title="Nessun iscritto" />
       ) : (
-        <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-lagoon-900/5">
-          <table className="w-full text-sm">
-            <thead className="bg-sand-50 text-left text-xs uppercase tracking-wider text-lagoon-700/70">
-              <tr>
-                <th className="px-4 py-3">Email</th>
-                <th className="px-4 py-3">Stato</th>
-                <th className="hidden px-4 py-3 sm:table-cell">Lingua</th>
-                <th className="hidden px-4 py-3 md:table-cell">Iscritto</th>
-                <th className="px-4 py-3"><span className="sr-only">Azioni</span></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-lagoon-900/5">
-              {subscribers.map((s) => (
-                <tr key={s.id}>
-                  <td className="px-4 py-3">{s.email}</td>
-                  <td className="px-4 py-3">{s.is_verified ? <Badge tone="good">confermato</Badge> : <Badge tone="warn">in attesa</Badge>}</td>
-                  <td className="hidden px-4 py-3 sm:table-cell">{s.language?.toUpperCase() ?? "—"}</td>
-                  <td className="hidden px-4 py-3 text-lagoon-700/70 md:table-cell">{formatDate(s.created_at)}</td>
-                  <td className="px-4 py-3 text-right">
-                    {role === "admin" && <ActionButton action={deleteSubscriberAction.bind(null, s.id)} confirm={`Rimuovere ${s.email}? (diritto all'oblio)`} variant="danger">
-                      Rimuovi
-                    </ActionButton>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className="grid gap-3 md:gap-0 md:divide-y md:divide-lagoon-900/10 md:rounded-2xl md:bg-white">
+          {subscribers.map((subscriber) => (
+            <li key={subscriber.id} className="grid min-w-0 items-center gap-2 rounded-xl bg-white p-3 text-sm
+              ring-1 ring-lagoon-900/5 md:grid-cols-[minmax(0,2fr)_1fr_0.5fr_1fr_auto] md:rounded-none md:ring-0">
+              <strong className="[overflow-wrap:anywhere]">{subscriber.email}</strong>
+              <span>{subscriber.is_verified ? <Badge tone="good">Confermato</Badge> : <Badge tone="warn">In attesa</Badge>}</span>
+              <span><span className="sr-only">Lingua </span>{subscriber.language?.toUpperCase() ?? "—"}</span>
+              <span className="text-lagoon-700"><span className="sr-only">Iscritto il </span>{formatDate(subscriber.created_at)}</span>
+              {role === "admin" && <ActionButton action={deleteSubscriberAction.bind(null, subscriber.id)}
+                confirm={`Rimuovere ${subscriber.email} dalla newsletter?`} variant="danger" successMessage="Iscrizione rimossa.">
+                Rimuovi
+              </ActionButton>}
+            </li>
+          ))}
+        </ul>
+
       )}
     </>
   );

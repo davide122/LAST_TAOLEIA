@@ -22,7 +22,8 @@ export async function suggestItineraries(topic: string) {
               array_agg(s.title ORDER BY s.day_index, s.start_time, s.id) AS stops,
               lower(concat_ws(' ', i.title, i.audience, i.duration_label, i.description, string_agg(s.title, ' '))) AS searchable
          FROM itineraries i JOIN itinerary_activities s ON s.itinerary_id = i.id
-        WHERE i.published AND ($1::int IS NULL OR i.days = $1)
+         LEFT JOIN activities a ON a.id = s.activity_id
+        WHERE i.published AND (s.activity_id IS NULL OR a.published) AND ($1::int IS NULL OR i.days = $1)
         GROUP BY i.id
      ), scores AS (
        SELECT c.*, (SELECT count(*) FROM unnest($2::text[]) word WHERE c.searchable LIKE word) AS score
@@ -42,7 +43,7 @@ export async function getPublishedItinerary(id: number, lang: Lang): Promise<Vis
               'title', CASE WHEN lower(s.title) = lower(a.name) THEN COALESCE(NULLIF(t.name, ''), s.title) ELSE s.title END,
               'day', s.day_index + 1, 'start', s.start_time, 'end', s.end_time,
               'activityId', s.activity_id, 'description', s.description
-            )) ORDER BY s.day_index, s.start_time, s.id) FILTER (WHERE s.id IS NOT NULL), '[]') AS stops
+            )) ORDER BY s.day_index, s.start_time, s.id) FILTER (WHERE s.id IS NOT NULL AND (s.activity_id IS NULL OR a.published)), '[]') AS stops
        FROM itineraries i
        LEFT JOIN itinerary_activities s ON s.itinerary_id = i.id
        LEFT JOIN activities a ON a.id = s.activity_id

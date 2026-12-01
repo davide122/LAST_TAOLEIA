@@ -1,6 +1,8 @@
 "use client";
 
 import { confirmAdminNavigation } from "./unsaved";
+import { useEffect } from "react";
+import { useToast } from "./ActionToast";
 import { useFormStatus } from "react-dom";
 import { buttonClass, Notice, type ButtonVariant } from "./ui";
 import type { ActionState } from "./action-state";
@@ -26,6 +28,7 @@ export function ActionButton({
   size = "sm",
   pendingLabel,
   leavesPage,
+  successMessage,
 }: {
   action: () => Promise<void | ActionState>;
   children: React.ReactNode;
@@ -34,11 +37,19 @@ export function ActionButton({
   size?: "sm" | "md";
   pendingLabel?: string;
   leavesPage?: boolean;
+  successMessage?: string;
 }) {
+  const toast = useToast();
   return (
     <form
       action={async () => {
-        await action();
+        try {
+          const outcome = await action();
+          if (outcome) toast(outcome);
+          else if (successMessage) toast({ ok: true, message: successMessage });
+        } catch {
+          toast({ ok: false, message: "Operazione non riuscita. Riprova." });
+        }
       }}
       onSubmit={(e) => {
         if ((leavesPage && !confirmAdminNavigation()) || (confirm && !window.confirm(confirm))) e.preventDefault();
@@ -62,6 +73,8 @@ function InlineSubmit({ children, variant, size, pendingLabel }: { children: Rea
 }
 
 export function ActionMessage({ state }: { state: ActionState }) {
+  const toast = useToast();
+  useEffect(() => { toast(state); }, [state, toast]);
   if (!state.message) return null;
   return <Notice tone={state.ok ? "success" : "error"}>{state.message}</Notice>;
 }

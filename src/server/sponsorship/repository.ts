@@ -9,7 +9,7 @@ export async function getSponsorshipWeights(ids: number[], today: string): Promi
   try {
     rows = await query<DatedPayment & { activity_id: number }>(
       `SELECT activity_id, amount_cents, period_start::text, period_end::text
-         FROM activity_payments
+         FROM verified_activity_payments
         WHERE activity_id = ANY($1::int[]) AND currency = 'EUR'
           AND $2::date BETWEEN period_start AND period_end`,
       [ids, today],
@@ -18,7 +18,7 @@ export async function getSponsorshipWeights(ids: number[], today: string): Promi
     // Code can reach a database before its migration (002) has run. Sponsorship is a
     // tie-breaker: without it, answers stay correct, so degrade to "no boost" rather than fail.
     if ((err as { code?: string }).code === "42P01") {
-      console.warn("[sponsorship] activity_payments missing: run db/migrations/002_sponsorship.sql");
+      console.warn("[sponsorship] verified_activity_payments missing: run db/migrations/005_staff_review.sql");
       return new Map(ids.map((id) => [id, 0]));
     }
     throw err;

@@ -11,7 +11,9 @@ import { dateInRome } from "@/server/sponsorship/dates";
 import { requireAdminPage } from "@/server/auth/guard";
 import { ActionButton } from "@/features/admin/forms";
 import { ActivityStatistics } from "@/features/admin/ActivityStatistics";
-import { ButtonLink, Notice, PageHeader } from "@/features/admin/ui";
+import { Badge, ButtonLink, formatDate, Notice, PageHeader } from "@/features/admin/ui";
+import { activityAuthorship, activityHistory, AuditId } from "@/server/admin/review";
+import { ActivityHistory } from "../ActivityHistory";
 import { ActivityForm } from "../ActivityForm";
 import { SponsorshipPanel } from "../SponsorshipPanel";
 import { TranslationsPanel } from "../TranslationsPanel";
@@ -19,7 +21,7 @@ import { deleteActivityAction, duplicateActivityAction, saveActivityAction } fro
 
 const sections = [
   ["info", "Info"], ["contenuti", "Contenuti"], ["dettagli", "Dettagli pratici"], ["immagini", "Immagini"],
-  ["traduzioni", "Traduzioni"], ["sponsorizzazione", "Sponsorizzazione"], ["statistiche", "Statistiche"], ["account-partner", "Account partner"],
+  ["traduzioni", "Traduzioni"], ["cronologia", "Cronologia"], ["sponsorizzazione", "Sponsorizzazione"], ["statistiche", "Statistiche"], ["account-partner", "Account partner"],
 ];
 
 export default async function EditActivityPage({ params, searchParams }: PageProps<"/admin/activities/[id]">) {
@@ -27,13 +29,18 @@ export default async function EditActivityPage({ params, searchParams }: PagePro
   const id = EntityId.safeParse(Number((await params).id)).data;
   if (!id) notFound();
   const today = dateInRome();
-  const [activity, translations, categories, stats, sponsorship, accounts, sp] = await Promise.all([
+  const sp = await searchParams;
+  const before = AuditId.safeParse(sp.cronologiaPrima).data;
+  const [activity, translations, categories, stats, sponsorship, accounts, authorship, history] = await Promise.all([
     getActivity(id), getTranslations(id), listCategories(), getActivityStats(id, today),
     role === "admin" ? getActivitySponsorship(id, today) : null,
-    role === "admin" ? listPartnerAccounts(id) : null, searchParams,
+    role === "admin" ? listPartnerAccounts(id) : null, activityAuthorship(id),
+    role === "admin" ? activityHistory(id, before) : null,
   ]);
   if (!activity) notFound();
 
+  const { created, updated } = authorship;
+  const latest = updated ?? created;
   return (
     <>
       <Link href="/admin/activities" className="text-sm text-lagoon-700 hover:underline">← Attività</Link>
@@ -46,16 +53,26 @@ export default async function EditActivityPage({ params, searchParams }: PagePro
             variant="danger" size="md" pendingLabel="Eliminazione…">Elimina</ActionButton>}
         </div>
       } />
+      <div className="mb-4 space-y-2">
+        {!activity.published && <Badge tone="warn">{created?.archived ? "Bozza archiviata" : "Bozza: in attesa di approvazione"}</Badge>}
+        {created?.archived && !activity.published && role === "admin" &&
+          <Link href="/admin/review#bozze-archiviate" className="ml-2 text-sm underline">Apri revisione</Link>}
+        <p className="text-sm text-lagoon-700">
+          {created ? `Creata da ${created.name} il ${formatDate(created.date)}` : "Autore della creazione non registrato"}
+          {latest && ` · Ultima modifica di ${latest.name} il ${formatDate(latest.date)}`}
+        </p>
+      </div>
       {sp.created && <div className="mb-4"><Notice tone="success">Attività creata.</Notice></div>}
       {sp.duplicated && <div className="mb-4"><Notice tone="success">Copia creata. Rivedi il nome prima di salvare.</Notice></div>}
       <nav aria-label="Sezioni della scheda" className="mb-5 flex flex-wrap gap-2">
-        {sections.filter(([key]) => (key !== "sponsorizzazione" || sponsorship) && (key !== "account-partner" || accounts)).map(([key, label]) => (
+        {sections.filter(([key]) => (key !== "sponsorizzazione" || sponsorship) && (key !== "account-partner" || accounts) && (key !== "cronologia" || history)).map(([key, label]) => (
           <a key={key} href={`#${key}`} className="rounded-full bg-white px-3 py-1.5 text-sm ring-1 ring-lagoon-900/10 hover:bg-sand-50">{label}</a>
         ))}
       </nav>
       <div className="space-y-6">
         <ActivityForm uploadsEnabled={cloudinaryConfigured()} key={id} initial={activity} categories={categories} action={saveActivityAction.bind(null, id)} />
         <div id="traduzioni" className="scroll-mt-4"><TranslationsPanel activityId={id} kind={activity.kind} translations={translations} /></div>
+        {history && <ActivityHistory activityId={id} history={history} older={Boolean(before)} />}
         {sponsorship && <SponsorshipPanel activityId={id} today={today} data={sponsorship} />}
         {accounts && <PartnerAccounts activityId={id} accounts={accounts} />}
         <div id="statistiche" className="scroll-mt-4">

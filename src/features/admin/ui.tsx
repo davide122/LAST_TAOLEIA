@@ -19,8 +19,8 @@ export function Panel({ title, children, className = "", actions }: { title?: st
   return (
     <section className={`rounded-2xl bg-white p-5 shadow-sm ring-1 ring-lagoon-900/5 ${className}`}>
       {(title || actions) && (
-        <div className="mb-4 flex items-center justify-between gap-3">
-          {title && <h2 className="text-sm font-semibold uppercase tracking-wider text-lagoon-700/70">{title}</h2>}
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          {title && <h2 className="min-w-0 text-sm font-semibold uppercase tracking-wider text-lagoon-700/70 [overflow-wrap:anywhere]">{title}</h2>}
           {actions}
         </div>
       )}

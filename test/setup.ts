@@ -13,14 +13,18 @@ async function seedDatabase() {
   try {
     await db.exec(await readFile(path.join(root, "test/fixtures/legacy-schema.sql"), "utf8"));
     // Every migration in the folder, in name order (as `npm run db:migrate` applies them), each twice
-    // to prove it is idempotent.
+    // to prove it is idempotent. The sponsorship seed stands for payments that already exist in
+    // production before 005 (staff review), so it is loaded between 004 and 005: 005 must treat
+    // them as already verified.
     const files = (await readdir(path.join(root, "db/migrations"))).filter((f) => /^\d+_.+\.sql$/.test(f)).sort();
-    for (const file of files) {
+    const apply = async (file: string) => {
       const sql = await readFile(path.join(root, "db/migrations", file), "utf8");
       await db.exec(sql);
       await db.exec(sql);
-    }
+    };
+    for (const file of files.filter((f) => f < "005")) await apply(file);
     await db.exec(await readFile(path.join(root, "test/fixtures/sponsorship-seed.sql"), "utf8"));
+    for (const file of files.filter((f) => f >= "005")) await apply(file);
     return db;
   } catch (error) {
     await db.close();

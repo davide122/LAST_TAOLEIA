@@ -2,7 +2,7 @@ import "server-only";
 import { auditedTransaction } from "./audit";
 import type { AdminSession } from "../auth/session";
 import { z } from "zod";
-import { query, queryOne } from "../db";
+import { query, queryOne, type Tx } from "../db";
 import { sponsorshipWeight, type DatedPayment } from "../sponsorship/score";
 
 const POSTGRES_INT_MAX = 2_147_483_647;
@@ -30,7 +30,10 @@ export const PaymentInput = z.object({
   path: ["period_end"],
   message: "La fine del periodo deve coincidere con l’inizio o essere successiva.",
 });
-type PaymentInput = z.infer<typeof PaymentInput>;
+export type PaymentInput = z.infer<typeof PaymentInput>;
+export const CreationPaymentInput = PaymentInput
+  .refine((payment) => payment.plan !== null, { path: ["plan"], message: "Inserisci il piano." })
+  .refine((payment) => payment.notes !== null, { path: ["notes"], message: "Inserisci le note." });
 
 export type SponsorshipDates = { active_until: string | null; expired_on: string | null };
 
@@ -41,6 +44,7 @@ export type ActivityPayment = DatedPayment & {
   plan: string | null;
   notes: string | null;
   recorded_by: string | null;
+  verified: boolean;
 };
 
 /** One row per activity, with $1 bound to the current date in Taormina. */
@@ -48,14 +52,15 @@ export const SPONSORSHIP_DATES_SQL = `
   SELECT activity_id,
          MAX(period_end) FILTER (WHERE $1::date BETWEEN period_start AND period_end) AS active_until,
          MAX(period_end) FILTER (WHERE period_end < $1::date) AS expired_on
-    FROM activity_payments
+    FROM verified_activity_payments
    GROUP BY activity_id
 `;
 
 export async function getActivitySponsorship(activityId: number, today: string) {
   const payments = await query<ActivityPayment>(
     `SELECT p.id, p.amount_cents, p.currency, p.paid_at::text, p.period_start::text, p.period_end::text,
-            p.plan, p.notes, COALESCE(NULLIF(u.name, ''), u.email) AS recorded_by
+            p.plan, p.notes, (p.verified_at IS NOT NULL OR NOT p.verification_required) AS verified,
+            COALESCE(NULLIF(u.name, ''), u.email) AS recorded_by
        FROM activity_payments p
        LEFT JOIN users u ON u.id = p.created_by
       WHERE p.activity_id = $1
@@ -64,6 +69,7 @@ export async function getActivitySponsorship(activityId: number, today: string) 
   );
   const dates: SponsorshipDates = { active_until: null, expired_on: null };
   for (const payment of payments) {
+    if (!payment.verified) continue;
     if (payment.period_end < today && (!dates.expired_on || payment.period_end > dates.expired_on)) {
       dates.expired_on = payment.period_end;
     }
@@ -71,29 +77,46 @@ export async function getActivitySponsorship(activityId: number, today: string) 
       dates.active_until = payment.period_end;
     }
   }
-  return { payments, dates, weight: sponsorshipWeight(payments.filter((payment) => payment.currency === "EUR"), today) };
+  return { payments, dates, weight: sponsorshipWeight(payments.filter((payment) => payment.verified && payment.currency === "EUR"), today) };
 }
 
-export async function addActivityPayment(activityId: number, createdBy: number, input: PaymentInput, actor?: AdminSession): Promise<void> {
-  await auditedTransaction(actor, (tx) => tx.query(
+export async function insertActivityPayment(tx: Tx, activityId: number, createdBy: number, input: PaymentInput) {
+  await tx.query(
     `INSERT INTO activity_payments (activity_id, amount_cents, paid_at, period_start, period_end, plan, notes, created_by)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
     [activityId, input.amount, input.paid_at, input.period_start, input.period_end, input.plan, input.notes, createdBy],
-  ));
+  );
+}
+
+export async function addActivityPayment(activityId: number, createdBy: number, input: PaymentInput, actor?: AdminSession): Promise<void> {
+  await auditedTransaction(actor, async (tx) => {
+    const [recorder] = await tx.query<{ role: string }>("SELECT role FROM users WHERE id = $1 FOR SHARE", [createdBy]);
+    if (recorder?.role !== "admin" || (actor && actor.userId !== createdBy)) throw new Error("Permessi insufficienti.");
+    await insertActivityPayment(tx, activityId, createdBy, input);
+  });
 }
 
 export async function updateActivityPayment(activityId: number, paymentId: number, input: PaymentInput, actor: AdminSession) {
   const rows = await auditedTransaction(actor, (tx) => tx.query(
     `UPDATE activity_payments
         SET amount_cents = $3, paid_at = $4, period_start = $5, period_end = $6, plan = $7, notes = $8
-      WHERE activity_id = $1 AND id = $2 AND currency = 'EUR' RETURNING id`,
+      WHERE activity_id = $1 AND id = $2 AND currency = 'EUR'
+        AND (verified_at IS NOT NULL OR NOT verification_required) RETURNING id`,
     [activityId, paymentId, input.amount, input.paid_at, input.period_start, input.period_end, input.plan, input.notes],
   ));
   return rows.length > 0;
 }
 
 export async function deleteActivityPayment(activityId: number, paymentId: number, actor?: AdminSession): Promise<void> {
-  await auditedTransaction(actor, (tx) => tx.query(`DELETE FROM activity_payments WHERE activity_id = $1 AND id = $2`, [activityId, paymentId]));
+  await auditedTransaction(actor, async (tx) => {
+    if (actor) await tx.query(
+      `UPDATE admin_audit_log l SET reviewed_at = now(), reviewed_by = $3, review_decision = 'undo'
+        WHERE l.entity = 'payment' AND l.entity_id = $2 AND l.actor_role = 'editor' AND l.reviewed_at IS NULL
+          AND EXISTS (SELECT 1 FROM activity_payments WHERE id = $2 AND activity_id = $1)`,
+      [activityId, paymentId, actor.userId],
+    );
+    await tx.query("DELETE FROM activity_payments WHERE activity_id = $1 AND id = $2", [activityId, paymentId]);
+  });
 }
 
 export async function getSponsorshipOverview(today: string) {
@@ -101,9 +124,9 @@ export async function getSponsorshipOverview(today: string) {
     queryOne<{ month_cents: string; year_cents: string; active_count: number }>(
       `SELECT COALESCE(SUM(amount_cents) FILTER (WHERE paid_at >= date_trunc('month', $1::date)::date), 0)::text AS month_cents,
               COALESCE(SUM(amount_cents), 0)::text AS year_cents,
-              (SELECT COUNT(DISTINCT activity_id)::int FROM activity_payments
+              (SELECT COUNT(DISTINCT activity_id)::int FROM verified_activity_payments
                 WHERE $1::date BETWEEN period_start AND period_end) AS active_count
-         FROM activity_payments
+         FROM verified_activity_payments
         WHERE currency = 'EUR' AND paid_at BETWEEN date_trunc('year', $1::date)::date AND $1::date`,
       [today],
     ),
