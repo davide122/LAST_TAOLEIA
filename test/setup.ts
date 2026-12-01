@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
@@ -12,7 +12,10 @@ async function seedDatabase() {
   const db = await PGlite.create({ extensions: { pg_trgm } });
   try {
     await db.exec(await readFile(path.join(root, "test/fixtures/legacy-schema.sql"), "utf8"));
-    for (const file of ["001_baseline.sql", "002_sponsorship.sql", "003_backoffice.sql", "004_activity_images.sql", "004_partner_bookings.sql", "004_place_kinds.sql", "004_visitor_itineraries.sql"]) {
+    // Every migration in the folder, in name order (as `npm run db:migrate` applies them), each twice
+    // to prove it is idempotent.
+    const files = (await readdir(path.join(root, "db/migrations"))).filter((f) => /^\d+_.+\.sql$/.test(f)).sort();
+    for (const file of files) {
       const sql = await readFile(path.join(root, "db/migrations", file), "utf8");
       await db.exec(sql);
       await db.exec(sql);
