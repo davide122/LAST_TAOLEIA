@@ -55,14 +55,16 @@ const SELECT_LOCALIZED = `
 
 export type ActivityCandidate = ActivityRow;
 
-export async function findByExactName(lang: Lang, names: string[]): Promise<ActivityRow[]> {
-  if (names.length === 0) return [];
+export async function findByExactName(lang: Lang, name: string): Promise<ActivityRow[]> {
   return query<ActivityRow>(
     `${SELECT_LOCALIZED}
-     WHERE lower(COALESCE(NULLIF(t.name, ''), a.name)) = ANY($2) OR lower(a.name) = ANY($2)
-     LIMIT 3`,
-    [lang, names.map((n) => n.toLowerCase())],
+     WHERE lower(COALESCE(NULLIF(t.name, ''), a.name)) = lower($2) OR lower(a.name) = lower($2)`,
+    [lang, name],
   );
+}
+
+export async function findByCategory(lang: Lang, category: string): Promise<ActivityRow[]> {
+  return query<ActivityRow>(`${SELECT_LOCALIZED} WHERE lower(a.category) = lower($2)`, [lang, category]);
 }
 
 export async function findByPatterns(lang: Lang, patterns: string[]): Promise<ActivityRow[]> {
@@ -75,8 +77,7 @@ export async function findByPatterns(lang: Lang, patterns: string[]): Promise<Ac
         OR COALESCE(a.category, '')    ILIKE ANY($2)
         OR COALESCE(a.offers, '')      ILIKE ANY($2)
         OR COALESCE(a.specialties, '') ILIKE ANY($2)
-        OR COALESCE(a.proposals, '')   ILIKE ANY($2)
-     LIMIT 30`,
+        OR COALESCE(a.proposals, '')   ILIKE ANY($2)`,
     [lang, patterns],
   );
 }
@@ -153,33 +154,35 @@ export async function findCategoryMatch(
   lang: Lang,
   normalizedQuery: string,
   tokens: string[],
-): Promise<{ category: string; display: string } | null> {
-  type Hit = { category: string; display: string; score: number };
+): Promise<{ category: string; display: string; direct: boolean } | null> {
+  type Hit = { category: string; display: string; direct: boolean };
   const hits = await query<Hit>(
-    `SELECT category_name AS category, translated_name AS display, 100 AS score
-       FROM category_translations
-      WHERE language_code = $1 AND lower(translated_name) = $2
-     UNION ALL
-     SELECT category, keyword, 95 FROM keywords WHERE lower(keyword) = $2
-     UNION ALL
-     SELECT k.category, kt.keyword, 95
-       FROM keyword_translations kt JOIN keywords k ON k.id = kt.keyword_id
-      WHERE kt.language_code = $1 AND lower(kt.keyword) = $2
-     UNION ALL
-     SELECT category, keyword, 80 FROM keywords WHERE lower(keyword) = ANY($3)
-     UNION ALL
-     SELECT k.category, kt.keyword, 80
-       FROM keyword_translations kt JOIN keywords k ON k.id = kt.keyword_id
-      WHERE kt.language_code = $1 AND lower(kt.keyword) = ANY($3)
-     ORDER BY score DESC
-     LIMIT 1`,
+    `WITH hits AS (
+       SELECT category_name AS category, 100 AS score
+         FROM category_translations
+        WHERE language_code = $1 AND lower(translated_name) = $2
+       UNION ALL
+       SELECT DISTINCT category, 100 FROM activities WHERE lower(category) = $2
+       UNION ALL
+       SELECT category, 95 FROM keywords WHERE lower(keyword) = $2
+       UNION ALL
+       SELECT k.category, 95
+         FROM keyword_translations kt JOIN keywords k ON k.id = kt.keyword_id
+        WHERE kt.language_code = $1 AND lower(kt.keyword) = $2
+       UNION ALL
+       SELECT category, 80 FROM keywords WHERE lower(keyword) = ANY($3)
+       UNION ALL
+       SELECT k.category, 80
+         FROM keyword_translations kt JOIN keywords k ON k.id = kt.keyword_id
+        WHERE kt.language_code = $1 AND lower(kt.keyword) = ANY($3)
+     )
+     SELECT h.category, COALESCE(t.translated_name, h.category) AS display, h.score >= 95 AS direct
+       FROM hits h
+       LEFT JOIN category_translations t ON t.category_name = h.category AND t.language_code = $1
+      WHERE h.category IS NOT NULL AND h.category <> ''
+      ORDER BY h.score DESC, h.category
+      LIMIT 1`,
     [lang, normalizedQuery, tokens],
   );
-  const best = hits[0];
-  if (!best?.category) return null;
-  const translated = await query<{ translated_name: string }>(
-    `SELECT translated_name FROM category_translations WHERE category_name = $1 AND language_code = $2 LIMIT 1`,
-    [best.category, lang],
-  );
-  return { category: best.category, display: translated[0]?.translated_name ?? best.display };
+  return hits[0] ?? null;
 }

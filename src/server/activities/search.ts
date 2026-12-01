@@ -1,95 +1,165 @@
 import "server-only";
 import type { Lang } from "@/lib/i18n";
 import type { ActivityCard } from "@/lib/types";
-import {
-  findByExactName,
-  findByPatterns,
-  findCategoryMatch,
-  toCard,
-} from "./repository";
+import { dateInRome } from "../sponsorship/dates";
+import { getSponsorshipWeights } from "../sponsorship/repository";
+import { findByCategory, findByExactName, findByPatterns, findCategoryMatch, toCard, type ActivityCandidate } from "./repository";
 import {
   cleanQuery,
+  compareActivityRank,
   detectTopic,
   isShortGeneric,
   looksLikeEntity,
   normalize,
   scoreActivity,
+  sponsorshipBonus,
   stripCommonPrefix,
   tokenize,
   type Topic,
 } from "./text";
 
+type PlaceOption = { id: number; name: string; category: string | null; short_hint: string | null };
+
 export type SearchResult =
   | { status: "found"; card: ActivityCard }
-  | { status: "too_general"; topic: Topic; category: string }
-  | { status: "ambiguous"; candidates: string[] }
+  | { status: "too_general"; topic: Topic; category: string; options: PlaceOption[] }
+  | { status: "ambiguous"; candidates: string[]; options: PlaceOption[] }
   | { status: "not_found"; topic: Topic };
 
-const CACHE_TTL_MS = 5 * 60_000;
-const cache = new Map<string, { at: number; result: SearchResult }>();
+type ScoredCandidate = { row: ActivityCandidate; relevance: number };
+type CacheableResult = Extract<SearchResult, { status: "found" | "not_found" }>;
 
-/**
- * Resolves a free-text query to exactly one activity, or explains why it cannot.
- * The assistant only opens a card on "found"; otherwise it asks a short question.
- */
+const CACHE_TTL_MS = 5 * 60_000;
+const MIN_SUGGESTION_RELEVANCE = 25;
+const ENTITY_RELEVANCE = 70;
+const REQUEST_RELEVANCE = 45;
+const AMBIGUITY_MARGIN = 12;
+const MAX_OPTIONS = 3;
+const cache = new Map<string, { at: number; result: CacheableResult }>();
+
+/** Resolves a specific activity or offers choices when a single card would be premature. */
 export async function searchActivity(rawQuery: string, lang: Lang): Promise<SearchResult> {
   const cleaned = cleanQuery(rawQuery);
   if (!cleaned) return { status: "not_found", topic: null };
 
-  const key = `${lang}:${normalize(cleaned)}`;
+  const key = `${lang}:${cleaned.toLowerCase()}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.result;
 
-  const result = await resolve(cleaned, lang);
-  cache.set(key, { at: Date.now(), result });
-  if (cache.size > 500) cache.delete(cache.keys().next().value!);
+  const result = await resolve(cleaned, lang, dateInRome());
+  // Ranked options use live payments and the current calendar date.
+  if (result.status === "found" || result.status === "not_found") {
+    cache.set(key, { at: Date.now(), result });
+    if (cache.size > 500) cache.delete(cache.keys().next().value!);
+  }
   return result;
 }
 
-async function resolve(cleaned: string, lang: Lang): Promise<SearchResult> {
+async function resolve(cleaned: string, lang: Lang, today: string): Promise<SearchResult> {
   const tokens = tokenize(cleaned);
-  const category = await findCategoryMatch(lang, normalize(cleaned), tokens);
-  const topic = detectTopic([cleaned, ...tokens, category?.category ?? "", category?.display ?? ""]);
-  const generic = isShortGeneric(cleaned, tokens);
-
-  // 1. Exact name, with and without "Ristorante", "Bar", ...
-  const exact = await findByExactName(lang, unique([cleaned, stripCommonPrefix(cleaned)]));
-  if (exact.length === 1) return { status: "found", card: await toCard(exact[0]!, lang) };
-
-  // 2. A bare category word ("musei", "beaches") is too general to open a single card,
-  //    unless an activity is literally named like the category.
-  if (category && generic) {
-    const named = await findByExactName(lang, unique([cleaned, category.display, category.category]));
-    if (named.length === 1) return { status: "found", card: await toCard(named[0]!, lang) };
-    return { status: "too_general", topic, category: category.display };
+  const stripped = stripCommonPrefix(cleaned);
+  const exact = await findByExactName(lang, cleaned);
+  const named = exact.length || stripped === cleaned ? exact : await findByExactName(lang, stripped);
+  if (named.length === 1) return { status: "found", card: await toCard(named[0]!, lang) };
+  if (named.length > 1) {
+    return ambiguous(named.map((row) => ({ row, relevance: ENTITY_RELEVANCE })), ENTITY_RELEVANCE, today);
   }
 
-  // 3. Fuzzy search, then score.
-  const patterns = unique([cleaned, ...tokens]).map((p) => `%${p}%`);
-  const candidates = await findByPatterns(lang, patterns);
-  if (candidates.length === 0) return { status: "not_found", topic };
+  const category = await findCategoryMatch(lang, normalize(cleaned), tokens);
+  const topic = detectTopic([cleaned, ...tokens, category?.category ?? "", category?.display ?? ""]);
 
+  if (category?.direct && isShortGeneric(cleaned, tokens)) {
+    const options = await rankOptions(await categoryCandidates(lang, category.category), MIN_SUGGESTION_RELEVANCE, today);
+    return { status: "too_general", topic, category: category.display, options };
+  }
+
+  const candidates = await findByPatterns(lang, queryPatterns(cleaned, tokens));
   const scored = candidates
-    .map((c) => {
-      const hint = category?.category ?? category?.display;
-      // Score against both the localized and the original Italian name, keep the best.
-      const score = Math.max(
-        scoreActivity(c, cleaned, tokens, hint),
-        c.base_name !== c.name ? scoreActivity({ ...c, name: c.base_name }, cleaned, tokens, hint) : 0,
-      );
-      return { row: c, score };
-    })
-    .sort((a, b) => b.score - a.score);
-
+    .map((row) => scoreCandidate(row, cleaned, tokens, category?.category))
+    .sort((a, b) => b.relevance - a.relevance);
   const [best, second] = scored;
-  const tooAmbiguous = second !== undefined && best!.score - second.score < 12;
-  const tooWeak = best!.score < (looksLikeEntity(cleaned, tokens) ? 70 : 45);
+  const threshold = looksLikeEntity(cleaned, tokens) ? ENTITY_RELEVANCE : REQUEST_RELEVANCE;
 
-  if (!tooAmbiguous && !tooWeak) return { status: "found", card: await toCard(best!.row, lang) };
-  if (tooAmbiguous) return { status: "ambiguous", candidates: [best!.row.name, second!.row.name] };
-  return { status: "not_found", topic };
+  if (!best || best.relevance < threshold) return { status: "not_found", topic };
+  if (second && best.relevance - second.relevance < AMBIGUITY_MARGIN) return ambiguous(scored, threshold, today);
+  return { status: "found", card: await toCard(best.row, lang) };
 }
 
-function unique(values: string[]): string[] {
-  return Array.from(new Set(values.map((v) => v.trim()).filter(Boolean)));
+export async function suggestPlaces(rawTopic: string, max: number, lang: Lang, today = dateInRome()): Promise<PlaceOption[]> {
+  const topic = cleanQuery(rawTopic);
+  const limit = Math.min(MAX_OPTIONS, Math.floor(max));
+  if (!topic || limit < 1) return [];
+
+  const tokens = tokenize(topic);
+  const category = await findCategoryMatch(lang, normalize(topic), tokens);
+  const candidates = category
+    ? await categoryCandidates(lang, category.category)
+    : (await findByPatterns(lang, queryPatterns(topic, tokens))).map((row) => {
+        const description = [row.description, row.specialties, row.offers, row.proposals].filter(Boolean).join(" ");
+        return { row, relevance: scoreCandidate({ ...row, description }, topic, tokens).relevance };
+      });
+  return rankOptions(candidates, MIN_SUGGESTION_RELEVANCE, today, limit, true);
+}
+
+async function categoryCandidates(lang: Lang, category: string): Promise<ScoredCandidate[]> {
+  const rows = await findByCategory(lang, category);
+  return rows.map((row) => ({ row, relevance: MIN_SUGGESTION_RELEVANCE }));
+}
+
+async function ambiguous(scored: ScoredCandidate[], threshold: number, today: string): Promise<SearchResult> {
+  const options = await rankOptions(scored, threshold, today);
+  return { status: "ambiguous", candidates: options.slice(0, 2).map((option) => option.name), options };
+}
+
+async function rankOptions(
+  scored: ScoredCandidate[], threshold: number, today: string, limit = MAX_OPTIONS, rotate = false,
+): Promise<PlaceOption[]> {
+  const eligible = scored.filter((candidate) => candidate.relevance >= threshold);
+  const weights = await getSponsorshipWeights(eligible.map(({ row }) => row.id), today);
+  const ranked = eligible
+    .map((candidate) => {
+      const weight = weights.get(candidate.row.id) ?? 0;
+      const rankedWeight = rotate ? Math.ceil(weight * 10) / 10 : weight;
+      return { ...candidate, bonus: sponsorshipBonus(candidate.relevance, threshold, rankedWeight) };
+    })
+    .sort((a, b) => compareActivityRank(a, b) || a.row.id - b.row.id);
+
+  // For equal relevance and sponsor weight band, advance one place each calendar day.
+  const day = Date.parse(today) / 86_400_000;
+  const options: PlaceOption[] = [];
+  let start = 0;
+  while (start < ranked.length && options.length < limit) {
+    const first = ranked[start]!;
+    let end = start + 1;
+    if (rotate && first.bonus > 0) {
+      while (end < ranked.length && compareActivityRank(first, ranked[end]!) === 0) end++;
+    }
+    const size = end - start;
+    const offset = ((day % size) + size) % size;
+    for (let i = 0; i < size && options.length < limit; i++) {
+      const { row } = ranked[start + (offset + i) % size]!;
+      options.push({
+        id: row.id,
+        name: row.name,
+        category: row.category,
+        short_hint: row.description?.replace(/\s+/g, " ").trim().slice(0, 120) || null,
+      });
+    }
+    start = end;
+  }
+  return options;
+}
+
+function scoreCandidate(row: ActivityCandidate, query: string, tokens: string[], hint?: string): ScoredCandidate {
+  return {
+    row,
+    relevance: Math.max(
+      scoreActivity(row, query, tokens, hint),
+      row.base_name === row.name ? 0 : scoreActivity({ ...row, name: row.base_name }, query, tokens, hint),
+    ),
+  };
+}
+
+function queryPatterns(cleaned: string, tokens: string[]): string[] {
+  return [...new Set([cleaned, ...tokens])].map((term) => `%${term}%`);
 }

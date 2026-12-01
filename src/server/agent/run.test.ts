@@ -43,20 +43,26 @@ beforeAll(async () => {
       }
 
       if (!body.previous_response_id) {
-        // Turn 1: the model decides to open a card.
+        // Turn 1: the model chooses a tool based on the request.
+        const broad = body.input[0].content === "Dove mangiare stasera?";
+        const id = broad ? "resp_suggest" : "resp_A";
+        const call = broad
+          ? { name: "suggest_places", arguments: JSON.stringify({ topic: "ristoranti", max: 1 }) }
+          : { name: "open_activity_card", arguments: JSON.stringify({ query: "Teatro Antico" }) };
         sse(res, [
-          ["response.created", { type: "response.created", response: { id: "resp_A" } }],
+          ["response.created", { type: "response.created", response: { id } }],
           ["response.completed", {
             type: "response.completed",
-            response: { id: "resp_A", output: [{ type: "function_call", name: "open_activity_card", call_id: "call_1", arguments: JSON.stringify({ query: "Teatro Antico" }) }] },
+            response: { id, output: [{ type: "function_call", call_id: "call_1", ...call }] },
           }],
         ]);
       } else {
         // Turn 2: after the tool result, it answers in text, in two chunks.
+        const broad = body.previous_response_id === "resp_suggest";
         sse(res, [
           ["response.created", { type: "response.created", response: { id: "resp_B" } }],
-          ["response.output_text.delta", { type: "response.output_text.delta", delta: "Ecco a te: " }],
-          ["response.output_text.delta", { type: "response.output_text.delta", delta: "Teatro Antico di Taormina" }],
+          ["response.output_text.delta", { type: "response.output_text.delta", delta: broad ? "Per cena ti consiglio " : "Ecco a te: " }],
+          ["response.output_text.delta", { type: "response.output_text.delta", delta: broad ? "_Ristorante Le Naumachie_." : "Teatro Antico di Taormina" }],
           ["response.completed", { type: "response.completed", response: { id: "resp_B", output: [{ type: "message" }] } }],
         ]);
       }
@@ -96,6 +102,34 @@ describe("runAgentTurn", () => {
     expect(output.call_id).toBe("call_1");
     // The model gets only what it needs, never the whole card.
     expect(JSON.parse(output.output)).toEqual({ status: "found", id: 1, name: "Teatro Antico di Taormina", category: "Siti storici" });
+  });
+
+  it("suggests a tappable venue for a broad request with no payments or cards in the tool output", async () => {
+    const { runAgentTurn } = await import("./run");
+    const before = requests.length;
+    const cards: ActivityCard[] = [];
+    const deltas: string[] = [];
+    await runAgentTurn({
+      message: "Dove mangiare stasera?",
+      lang: "it",
+      previousResponseId: null,
+      signal: new AbortController().signal,
+      callbacks: { onResponseId: () => {}, onText: (delta) => deltas.push(delta), onCard: (card) => cards.push(card) },
+    });
+
+    expect(deltas.join("")).toBe("Per cena ti consiglio _Ristorante Le Naumachie_.");
+    expect(cards).toEqual([]);
+    const [first, second] = requests.slice(before);
+    expect(first?.body.tools).toContainEqual(expect.objectContaining({
+      name: "suggest_places",
+      strict: true,
+      parameters: expect.objectContaining({ required: ["topic", "max"], additionalProperties: false }),
+    }));
+    expect(second?.body.previous_response_id).toBe("resp_suggest");
+    const input = second?.body.input as { output: string }[];
+    expect(JSON.parse(input[0]!.output)).toEqual({
+      options: [{ id: 3, name: "Ristorante Le Naumachie", category: "Ristoranti", short_hint: "Cucina siciliana nel centro storico." }],
+    });
   });
 });
 
