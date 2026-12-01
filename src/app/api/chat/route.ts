@@ -1,0 +1,100 @@
+import { z } from "zod";
+import { toLang, type Lang } from "@/lib/i18n";
+import type { ChatEvent } from "@/lib/types";
+import { runAgentTurn } from "@/server/agent/run";
+import { detectLanguageSwitch } from "@/server/agent/prompt";
+import { ensureConversation, logMessages } from "@/server/conversations";
+import { clientIp, isSameOrigin, rateLimit, RULES } from "@/server/rate-limit";
+
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+const Body = z.object({
+  message: z.string().trim().min(1).max(1000),
+  lang: z.string().optional(),
+  sessionId: z.uuid().optional(),
+  responseId: z.string().regex(/^resp_[A-Za-z0-9]+$/).max(200).optional(),
+});
+
+export async function POST(req: Request) {
+  if (!isSameOrigin(req)) return Response.json({ error: "forbidden" }, { status: 403 });
+
+  const parsed = Body.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return sse([{ type: "error", code: "bad_request" }, { type: "done" }]);
+
+  const limit = rateLimit(`chat:${clientIp(req)}`, RULES.chat);
+  if (!limit.ok) return sse([{ type: "error", code: "rate_limited" }, { type: "done" }]);
+
+  const { message } = parsed.data;
+  const switched = detectLanguageSwitch(message);
+  const lang: Lang = switched ?? toLang(parsed.data.lang);
+  const sessionId = parsed.data.sessionId ?? crypto.randomUUID();
+  const userAgent = req.headers.get("user-agent");
+
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      let open = true;
+      const send = (event: ChatEvent) => {
+        if (!open) return;
+        try {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
+        } catch {
+          open = false;
+        }
+      };
+      req.signal.addEventListener("abort", () => (open = false));
+
+      if (switched) send({ type: "language", lang: switched });
+
+      const cards: { id: number; name: string }[] = [];
+      try {
+        const { responseId, text } = await runAgentTurn({
+          message,
+          lang,
+          previousResponseId: parsed.data.responseId ?? null,
+          signal: req.signal,
+          callbacks: {
+            onResponseId: () => {},
+            onText: (delta) => send({ type: "delta", text: delta }),
+            onCard: (card) => {
+              cards.push({ id: card.id, name: card.name });
+              send({ type: "card", card });
+            },
+          },
+        });
+        send({ type: "session", sessionId, responseId });
+
+        const conversationId = await ensureConversation({ sessionId, responseId, lang, userAgent });
+        await logMessages(conversationId, [
+          { role: "user", content: message },
+          { role: "assistant", content: text, metadata: cards.length ? { cards } : undefined },
+        ]);
+      } catch (err) {
+        if (!req.signal.aborted) {
+          console.error("[chat] turn failed", err);
+          send({ type: "error", code: "upstream" });
+        }
+      } finally {
+        send({ type: "done" });
+        open = false;
+        try {
+          controller.close();
+        } catch {}
+      }
+    },
+  });
+
+  return new Response(stream, { headers: SSE_HEADERS });
+}
+
+const SSE_HEADERS = {
+  "Content-Type": "text/event-stream; charset=utf-8",
+  "Cache-Control": "no-cache, no-transform",
+  Connection: "keep-alive",
+};
+
+function sse(events: ChatEvent[]): Response {
+  const body = events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join("");
+  return new Response(body, { headers: SSE_HEADERS });
+}

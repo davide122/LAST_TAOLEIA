@@ -1,0 +1,218 @@
+export const LANGUAGES = ["it", "en", "fr", "es", "de"] as const;
+export type Lang = (typeof LANGUAGES)[number];
+
+export const DEFAULT_LANG: Lang = "it";
+
+export function isLang(value: unknown): value is Lang {
+  return typeof value === "string" && (LANGUAGES as readonly string[]).includes(value);
+}
+
+export function toLang(value: unknown): Lang {
+  const v = typeof value === "string" ? value.toLowerCase().trim().slice(0, 2) : "";
+  return isLang(v) ? v : DEFAULT_LANG;
+}
+
+export const LANGUAGE_NAMES: Record<Lang, string> = {
+  it: "Italiano",
+  en: "English",
+  fr: "Français",
+  es: "Español",
+  de: "Deutsch",
+};
+
+export const SPEECH_LOCALES: Record<Lang, string> = {
+  it: "it-IT",
+  en: "en-GB",
+  fr: "fr-FR",
+  es: "es-ES",
+  de: "de-DE",
+};
+
+type Dict = {
+  welcome: string;
+  placeholder: string;
+  send: string;
+  listen: string;
+  stopListening: string;
+  chat: string;
+  map: string;
+  voiceOn: string;
+  voiceOff: string;
+  thinking: string;
+  error: string;
+  rateLimited: string;
+  playGuide: string;
+  stopGuide: string;
+  openInMaps: string;
+  website: string;
+  call: string;
+  menu: string;
+  prices: string;
+  hours: string;
+  tickets: string;
+  offers: string;
+  specialties: string;
+  close: string;
+  chooseLanguage: string;
+  suggestions: string[];
+  mapLoading: string;
+  askAbout: string;
+};
+
+export const STRINGS: Record<Lang, Dict> = {
+  it: {
+    welcome:
+      "Ciao, sono Taoleia e ti guiderò alla scoperta della meravigliosa Taormina. Da dove vuoi partire? _Siti storici_, _musei_, _spiagge_, _gustare_, _Taormina by night_, _Etna_ o _miti e leggende_?",
+    placeholder: "Chiedi a Taoleia…",
+    send: "Invia",
+    listen: "Parla",
+    stopListening: "Ferma ascolto",
+    chat: "Chat",
+    map: "Mappa",
+    voiceOn: "Voce attiva",
+    voiceOff: "Voce disattivata",
+    thinking: "Taoleia sta pensando",
+    error: "Mi dispiace, c'è stato un problema. Riprova tra qualche secondo.",
+    rateLimited: "Stai andando un po' veloce. Riprova tra qualche secondo.",
+    playGuide: "Ascolta l'audioguida",
+    stopGuide: "Ferma l'audioguida",
+    openInMaps: "Apri in Maps",
+    website: "Sito web",
+    call: "Chiama",
+    menu: "Menu",
+    prices: "Prezzi",
+    hours: "Orari",
+    tickets: "Biglietti",
+    offers: "Offerte",
+    specialties: "Specialità",
+    close: "Chiudi",
+    chooseLanguage: "Scegli la lingua",
+    suggestions: ["Teatro Antico", "Isola Bella", "Dove mangiare stasera?", "Cosa vedere in un giorno?"],
+    mapLoading: "Carico la mappa…",
+    askAbout: "Chiedi a Taoleia",
+  },
+  en: {
+    welcome:
+      "Hi, I'm Taoleia, and I'll be your guide through the wonderful town of Taormina. Where would you like to start? _Historic sites_, _museums_, _beaches_, _food_, _Taormina by night_, _Mount Etna_ or _myths and legends_?",
+    placeholder: "Ask Taoleia…",
+    send: "Send",
+    listen: "Speak",
+    stopListening: "Stop listening",
+    chat: "Chat",
+    map: "Map",
+    voiceOn: "Voice on",
+    voiceOff: "Voice off",
+    thinking: "Taoleia is thinking",
+    error: "Sorry, something went wrong. Please try again in a moment.",
+    rateLimited: "You're going a little fast. Please try again in a few seconds.",
+    playGuide: "Play audio guide",
+    stopGuide: "Stop audio guide",
+    openInMaps: "Open in Maps",
+    website: "Website",
+    call: "Call",
+    menu: "Menu",
+    prices: "Prices",
+    hours: "Opening hours",
+    tickets: "Tickets",
+    offers: "Offers",
+    specialties: "Specialties",
+    close: "Close",
+    chooseLanguage: "Choose your language",
+    suggestions: ["Ancient Theatre", "Isola Bella", "Where to eat tonight?", "What to see in one day?"],
+    mapLoading: "Loading the map…",
+    askAbout: "Ask Taoleia",
+  },
+  fr: {
+    welcome:
+      "Bonjour, je suis Taoleia et je serai ta guide à la découverte de la merveilleuse Taormina. Par où veux-tu commencer ? _Sites historiques_, _musées_, _plages_, _gastronomie_, _Taormina de nuit_, _l'Etna_ ou _mythes et légendes_ ?",
+    placeholder: "Demande à Taoleia…",
+    send: "Envoyer",
+    listen: "Parler",
+    stopListening: "Arrêter l'écoute",
+    chat: "Chat",
+    map: "Carte",
+    voiceOn: "Voix activée",
+    voiceOff: "Voix désactivée",
+    thinking: "Taoleia réfléchit",
+    error: "Désolé, un problème est survenu. Réessaie dans quelques secondes.",
+    rateLimited: "Tu vas un peu vite. Réessaie dans quelques secondes.",
+    playGuide: "Écouter l'audioguide",
+    stopGuide: "Arrêter l'audioguide",
+    openInMaps: "Ouvrir dans Maps",
+    website: "Site web",
+    call: "Appeler",
+    menu: "Menu",
+    prices: "Prix",
+    hours: "Horaires",
+    tickets: "Billets",
+    offers: "Offres",
+    specialties: "Spécialités",
+    close: "Fermer",
+    chooseLanguage: "Choisis ta langue",
+    suggestions: ["Théâtre antique", "Isola Bella", "Où dîner ce soir ?", "Que voir en un jour ?"],
+    mapLoading: "Chargement de la carte…",
+    askAbout: "Demander à Taoleia",
+  },
+  es: {
+    welcome:
+      "Hola, soy Taoleia y te guiaré en el descubrimiento de la maravillosa Taormina. ¿Por dónde quieres empezar? ¿_Sitios históricos_, _museos_, _playas_, _gastronomía_, _Taormina de noche_, _el Etna_ o _mitos y leyendas_?",
+    placeholder: "Pregunta a Taoleia…",
+    send: "Enviar",
+    listen: "Hablar",
+    stopListening: "Dejar de escuchar",
+    chat: "Chat",
+    map: "Mapa",
+    voiceOn: "Voz activada",
+    voiceOff: "Voz desactivada",
+    thinking: "Taoleia está pensando",
+    error: "Lo siento, ocurrió un problema. Vuelve a intentarlo en unos segundos.",
+    rateLimited: "Vas un poco rápido. Inténtalo de nuevo en unos segundos.",
+    playGuide: "Escuchar la audioguía",
+    stopGuide: "Detener la audioguía",
+    openInMaps: "Abrir en Maps",
+    website: "Sitio web",
+    call: "Llamar",
+    menu: "Menú",
+    prices: "Precios",
+    hours: "Horario",
+    tickets: "Entradas",
+    offers: "Ofertas",
+    specialties: "Especialidades",
+    close: "Cerrar",
+    chooseLanguage: "Elige tu idioma",
+    suggestions: ["Teatro Antiguo", "Isola Bella", "¿Dónde cenar esta noche?", "¿Qué ver en un día?"],
+    mapLoading: "Cargando el mapa…",
+    askAbout: "Preguntar a Taoleia",
+  },
+  de: {
+    welcome:
+      "Hallo, ich bin Taoleia und begleite dich auf deiner Entdeckungsreise durch das wunderbare Taormina. Wo möchtest du anfangen? _Historische Stätten_, _Museen_, _Strände_, _Kulinarik_, _Taormina bei Nacht_, _Ätna_ oder _Mythen und Legenden_?",
+    placeholder: "Frag Taoleia…",
+    send: "Senden",
+    listen: "Sprechen",
+    stopListening: "Zuhören beenden",
+    chat: "Chat",
+    map: "Karte",
+    voiceOn: "Stimme an",
+    voiceOff: "Stimme aus",
+    thinking: "Taoleia denkt nach",
+    error: "Entschuldigung, es ist ein Problem aufgetreten. Bitte versuche es gleich noch einmal.",
+    rateLimited: "Du bist etwas schnell. Bitte versuche es in ein paar Sekunden erneut.",
+    playGuide: "Audioguide abspielen",
+    stopGuide: "Audioguide stoppen",
+    openInMaps: "In Maps öffnen",
+    website: "Webseite",
+    call: "Anrufen",
+    menu: "Speisekarte",
+    prices: "Preise",
+    hours: "Öffnungszeiten",
+    tickets: "Tickets",
+    offers: "Angebote",
+    specialties: "Spezialitäten",
+    close: "Schließen",
+    chooseLanguage: "Wähle deine Sprache",
+    suggestions: ["Antikes Theater", "Isola Bella", "Wo heute Abend essen?", "Was an einem Tag sehen?"],
+    mapLoading: "Karte wird geladen…",
+    askAbout: "Taoleia fragen",
+  },
+};

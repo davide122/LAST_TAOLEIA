@@ -1,0 +1,39 @@
+import type { Lang } from "./i18n";
+
+/** Public shape of an activity card, as sent to the browser. */
+export type ActivityCard = {
+  id: number;
+  name: string;
+  category: string | null;
+  description: string | null;
+  address: string | null;
+  phone: string | null;
+  website: string | null;
+  mapsUrl: string | null;
+  menu: string | null;
+  prices: string | null;
+  openingHours: string | null;
+  ticketInfo: string | null;
+  offers: string | null;
+  specialties: string | null;
+  audioGuideText: string | null;
+  images: { url: string; alt: string | null }[];
+  lang: Lang;
+};
+
+export type MapPoint = {
+  id: number;
+  name: string;
+  category: string | null;
+  address: string | null;
+  position: [number, number];
+};
+
+/** Events streamed from /api/chat to the browser (one JSON object per SSE `data:` line). */
+export type ChatEvent =
+  | { type: "session"; sessionId: string; responseId: string }
+  | { type: "language"; lang: Lang }
+  | { type: "delta"; text: string }
+  | { type: "card"; card: ActivityCard }
+  | { type: "error"; code: "rate_limited" | "upstream" | "bad_request" }
+  | { type: "done" };

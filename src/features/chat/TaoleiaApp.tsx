@@ -1,0 +1,208 @@
+"use client";
+
+import dynamic from "next/dynamic";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { isLang, STRINGS, type Lang } from "@/lib/i18n";
+import { useLocalSetting } from "@/lib/use-local-setting";
+import { ActivityCardView } from "./ActivityCardView";
+import { Avatar } from "./Avatar";
+import { Composer } from "./Composer";
+import { LanguageGate, LanguageSelect } from "./LanguagePicker";
+import { MessageText } from "./MessageText";
+import { useChat } from "./useChat";
+import { useVoice } from "./useVoice";
+
+// Leaflet touches `window`, so the map only ever renders in the browser.
+const MapView = dynamic(() => import("../map/MapView"), { ssr: false });
+
+const LANG_KEY = "taoleia.lang";
+type Tab = "chat" | "map";
+
+export function TaoleiaApp() {
+  const [storedLang, setStoredLang] = useLocalSetting(LANG_KEY);
+  const lang: Lang = isLang(storedLang) ? storedLang : "it";
+  // undefined = still hydrating; null = first visit, ask for a language.
+  const needsLanguage = storedLang === null || (storedLang !== undefined && !isLang(storedLang));
+  const [tab, setTab] = useState<Tab>("chat");
+  const voice = useVoice();
+
+  const chat = useChat({
+    lang,
+    onLanguage: (l) => setStoredLang(l),
+    onAssistantDone: (text, l) => voice.speak(text, l),
+  });
+
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
+  const pickLanguage = (l: Lang) => {
+    setStoredLang(l);
+    // The tap is a user gesture, so the browser lets the greeting play aloud.
+    voice.speak(STRINGS[l].welcome, l);
+  };
+
+  const changeLanguage = (l: Lang) => {
+    if (l === lang) return;
+    voice.stop();
+    chat.reset();
+    pickLanguage(l);
+  };
+
+  const send = useCallback(
+    (text: string) => {
+      voice.stop();
+      setTab("chat");
+      chat.send(text);
+    },
+    [chat, voice],
+  );
+
+  // Keep the newest message in view.
+  const endRef = useRef<HTMLDivElement>(null);
+  const last = chat.messages[chat.messages.length - 1];
+  const lastLength = last?.role === "assistant" ? last.text.length : 0;
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [chat.messages.length, lastLength]);
+
+  const t = STRINGS[lang];
+  const conversationStarted = chat.messages.some((m) => m.role === "user");
+
+  return (
+    <div className="relative flex h-dvh flex-col overflow-hidden">
+      {/* Background: Taormina, softly blurred under a lagoon gradient. */}
+      <div aria-hidden className="absolute inset-0 -z-10">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/sfondo.png" alt="" className="size-full scale-110 object-cover blur-sm" />
+        <div className="absolute inset-0 bg-gradient-to-b from-lagoon-950/60 via-lagoon-900/80 to-lagoon-950" />
+      </div>
+
+      <header className="flex items-center justify-between gap-3 px-4 pb-2 pt-[max(env(safe-area-inset-top),1rem)]">
+        <div>
+          <p className="font-display text-2xl leading-none">Taoleia</p>
+          <p className="text-xs text-sand-100/60">That&apos;s Taormina</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={voice.toggle}
+            aria-pressed={voice.enabled}
+            aria-label={voice.enabled ? t.voiceOn : t.voiceOff}
+            title={voice.enabled ? t.voiceOn : t.voiceOff}
+            className="grid size-10 place-items-center rounded-full bg-sand-50/10 ring-1 ring-sand-50/15 transition hover:bg-sand-50/20"
+          >
+            <svg viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2" aria-hidden>
+              <path d="M11 5 6 9H3v6h3l5 4z" strokeLinejoin="round" />
+              {voice.enabled ? (
+                <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" strokeLinecap="round" />
+              ) : (
+                <path d="m16 9 6 6m0-6-6 6" strokeLinecap="round" />
+              )}
+            </svg>
+          </button>
+          <LanguageSelect lang={lang} onChange={changeLanguage} />
+        </div>
+      </header>
+
+      <div className="px-4 py-2">
+        <Avatar speaking={voice.speaking} compact={conversationStarted || tab === "map"} />
+      </div>
+
+      <main className="relative mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col px-4">
+        {tab === "chat" ? (
+          <div className="scrollbar-none min-h-0 flex-1 space-y-3 overflow-y-auto pb-4" aria-live="polite">
+            {storedLang !== undefined && !needsLanguage && (
+              <div className="w-fit max-w-[90%] rounded-3xl rounded-bl-md bg-sand-50 px-4 py-3 text-[15px] leading-relaxed text-lagoon-900">
+                {/* The greeting is local: instant, and it costs no API call. */}
+                <MessageText text={t.welcome} onKeyword={chat.busy ? undefined : send} />
+              </div>
+            )}
+            {chat.messages.map((m) => {
+              if (m.role === "user") {
+                return (
+                  <p key={m.id} className="ml-auto w-fit max-w-[85%] rounded-3xl rounded-br-md bg-terracotta-500 px-4 py-2.5 text-white">
+                    {m.text}
+                  </p>
+                );
+              }
+              if (m.role === "card") {
+                const key = `guide-${m.card.id}`;
+                return (
+                  <ActivityCardView
+                    key={m.id}
+                    card={m.card}
+                    guidePlaying={voice.activeKey === key}
+                    guideLoading={voice.loadingKey === key}
+                    onToggleGuide={() =>
+                      voice.activeKey === key ? voice.stop() : voice.speak(m.card.audioGuideText ?? "", m.card.lang, key, true)
+                    }
+                  />
+                );
+              }
+              return (
+                <div
+                  key={m.id}
+                  className={`w-fit max-w-[90%] rounded-3xl rounded-bl-md px-4 py-3 text-[15px] leading-relaxed ${
+                    m.error ? "bg-red-50 text-red-900" : "bg-sand-50 text-lagoon-900"
+                  }`}
+                >
+                  {m.pending && !m.text ? (
+                    <span className="flex items-center gap-1 py-1" aria-label={t.thinking}>
+                      {[0, 1, 2].map((i) => (
+                        <span key={i} className="size-2 animate-bounce rounded-full bg-lagoon-700/50" style={{ animationDelay: `${i * 120}ms` }} />
+                      ))}
+                    </span>
+                  ) : (
+                    <MessageText text={m.text} onKeyword={chat.busy ? undefined : send} />
+                  )}
+                </div>
+              );
+            })}
+
+            {storedLang !== undefined && !needsLanguage && !conversationStarted && (
+              <div className="flex flex-wrap gap-2 pt-1">
+                {t.suggestions.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => send(s)}
+                    className="rounded-full bg-sand-50/10 px-4 py-2 text-sm text-sand-50 ring-1 ring-sand-50/15 transition hover:bg-sand-50/20"
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            )}
+            <div ref={endRef} />
+          </div>
+        ) : (
+          <div className="min-h-0 flex-1 pb-4">
+            <MapView lang={lang} onAsk={(name) => send(name)} />
+          </div>
+        )}
+      </main>
+
+      <footer className="mx-auto w-full max-w-2xl space-y-3 px-4 pb-[max(env(safe-area-inset-bottom),1rem)] pt-2">
+        {tab === "chat" && <Composer lang={lang} busy={chat.busy} onSend={send} onListenStart={voice.stop} />}
+        <nav className="flex justify-center gap-1 rounded-full bg-lagoon-950/60 p-1 ring-1 ring-sand-50/10" aria-label="Taoleia">
+          {(["chat", "map"] as const).map((id) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setTab(id)}
+              aria-current={tab === id ? "page" : undefined}
+              className={`flex-1 rounded-full py-2 text-sm font-medium transition ${
+                tab === id ? "bg-sand-50 text-lagoon-900" : "text-sand-100/70 hover:text-sand-50"
+              }`}
+            >
+              {id === "chat" ? t.chat : t.map}
+            </button>
+          ))}
+        </nav>
+      </footer>
+
+      {needsLanguage && <LanguageGate onPick={pickLanguage} />}
+    </div>
+  );
+}

@@ -1,36 +1,80 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# Taoleia
 
-## Getting Started
+Taoleia is the virtual concierge of That's Taormina. Visitors ask by voice or text about places, food, beaches, history and events. She answers out loud with a lip-synced avatar and opens cards for partner venues, with photos, an audio guide and directions.
 
-First, run the development server:
+## Stack
+
+- Next.js 16 (App Router), React 19, TypeScript in strict mode
+- Tailwind CSS 4
+- Postgres on Neon, accessed through a single `pg` pool
+- OpenAI Responses API for the assistant, ElevenLabs for the voice
+- Leaflet with OpenStreetMap for the map
+
+## Getting started
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env.local   # fill in the values
+npm install
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run build` / `npm start` | Production build and server |
+| `npm test` | Unit tests (Vitest) |
+| `npm run typecheck` / `npm run lint` | Static checks |
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
+## Project layout
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```
+src/
+  app/                 routes only: pages and thin API handlers
+    api/chat           streaming chat (SSE)
+    api/tts            text to speech
+    api/activities/map map points
+    api/admin/*        admin API (always authenticated)
+    admin/*            backoffice
+  features/chat        chat experience: avatar, messages, cards, voice in and out
+  features/map         map
+  server/              server-only code: db, env, auth, rate limiting, agent, search
+  lib/                 code shared by browser and server: i18n, types
+  proxy.ts             blocks /admin and /api/admin without a session
+db/migrations          SQL migrations, safe to run on production
+```
 
-## Learn More
+## Security model
 
-To learn more about Next.js, take a look at the following resources:
+- **Admin.** Every `/admin` page and `/api/admin` route needs a signed session cookie (HS256, 8 hours, httpOnly). `proxy.ts` checks it first, and every page and handler checks it again on its own. There is no public registration: admins are created directly in the database.
+- **Paid endpoints.** `/api/chat` and `/api/tts` accept only same-origin requests and are rate limited per IP. The limiter keeps its counts in memory, per server instance; for a global limit, move it to Redis.
+- **Database.** Every query is parameterized, and the browser never receives a database id.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+### Creating an admin
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+node -e "console.log(require('bcryptjs').hashSync(process.argv[1], 12))" 'the-password'
+```
 
-## Deploy on Vercel
+```sql
+INSERT INTO users (name, email, password) VALUES ('Name', 'admin@example.com', '<hash>');
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Database
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`db/migrations/001_baseline.sql` describes the schema the app relies on. It only adds what is missing (`IF NOT EXISTS`) and never drops or rewrites anything, so it is safe to run on the production database. Back up first all the same:
+
+```bash
+psql "$DATABASE_URL" -f db/migrations/001_baseline.sql
+```
+
+## Environment
+
+See `.env.example`. `AUTH_SECRET` replaces the old `JWT_SECRET`; the old name is still accepted. `AUTH_SECRET` must be at least 32 characters long.
+
+## Remaster roadmap
+
+1. ✅ Security and foundations: auth, protected admin, single database client, rate limits, migrations
+2. ✅ New chat experience: streaming, voice, cards, map, five languages
+3. ⏳ Backoffice: activities, images, itineraries, keywords, translations, newsletter
+4. ⏳ Analytics: conversations, most-opened cards, frequent questions
+5. ⏳ PWA and offline, newsletter sign-up, end-to-end tests
