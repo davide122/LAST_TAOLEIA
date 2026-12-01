@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useSheetGestures } from "./useSheetGestures";
 import { STRINGS } from "@/lib/i18n";
 import type { ActivityCard } from "@/lib/types";
 
@@ -83,6 +84,8 @@ function PlaceSheet({ card, guidePlaying, guideLoading, onToggleGuide, onClose }
   const [photo, setPhoto] = useState(0);
   const closeRef = useRef<HTMLButtonElement>(null);
   const galleryRef = useRef<HTMLDivElement>(null);
+  const sheetRef = useRef<HTMLDivElement>(null);
+  useSheetGestures(sheetRef, onClose, galleryRef);
 
   useEffect(() => {
     closeRef.current?.focus();
@@ -112,7 +115,7 @@ function PlaceSheet({ card, guidePlaying, guideLoading, onToggleGuide, onClose }
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={card.name}>
       <button type="button" aria-label={t.close} onClick={onClose} className="absolute inset-0 bg-lagoon-950/70 backdrop-blur-sm animate-[fadeIn_.25s_ease-out]" />
-      <div className="relative flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-[2rem] bg-sand-50 text-lagoon-900 shadow-2xl animate-[sheetUp_.4s_cubic-bezier(.2,.8,.2,1)] sm:rounded-[2rem]">
+      <div ref={sheetRef} className="relative flex max-h-[92dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-[2rem] bg-sand-50 text-lagoon-900 shadow-2xl animate-[sheetUp_.4s_cubic-bezier(.2,.8,.2,1)] sm:rounded-[2rem]">
         <div className="relative shrink-0">
           {card.images.length > 0 ? (
             <div
@@ -153,7 +156,7 @@ function PlaceSheet({ card, guidePlaying, guideLoading, onToggleGuide, onClose }
           )}
         </div>
 
-        <div className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-5 pb-6">
+        <div data-sheet-scroll className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain p-5 pb-6">
           <header>
             <div className="flex items-center gap-2">
               {card.category && (
