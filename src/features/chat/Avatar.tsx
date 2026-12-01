@@ -2,28 +2,28 @@
 
 import { useEffect, useRef } from "react";
 import { voiceClock, voiceLevel } from "./useVoice";
-import { visemeAt, visemeFromLevel, VISEMES, type Viseme } from "./visemes";
+import { visemeAt, visemeFromLevel, type Viseme } from "./visemes";
+import { drawMouth, POSES, type MouthPose } from "./mouthRig";
 
 /**
  * Taoleia, the protagonist of the page, drawn on a canvas.
  *
- * Base layer: her still rest pose. On top, real mouths cut from her own video
- * (one per shape: closed, m/b/p, a, e, i, o, u, consonant), aligned to the rest
- * pose and blended in with soft edges. While she speaks, the shape for each
- * instant comes from ElevenLabs' per-character timings, read against the audio
- * clock, so lips follow the actual words. She also blinks.
+ * Base layer: her still rest pose. Her own lips are then deformed in place by
+ * the mouth rig (see mouthRig.ts): the jaw drops, the lips round or spread.
+ * The target shape for each instant comes from ElevenLabs' per-character
+ * timings read against the audio clock; the mouth follows it like a spring,
+ * so motion is continuous rather than jumping between pictures. She blinks
+ * with real eyelids cut from her video.
  */
 
-const SOURCE = 720; // the rest pose and the sprite come from a 720x720 video
+const SOURCE = 720; // the rest pose is 720x720
 const FOCUS_Y = 0.2; // keep her face in view when the stage crops the image
 const PATCH = { w: 140, h: 100 };
-const MOUTH_AT = { x: 292, y: 226 };
 const EYES_AT = { x: 290, y: 140 };
-// Row order of /taoleia-visemes.webp
-const SPRITE_ROW: Record<Viseme | "eyesHalf" | "eyesClosed", number> = {
-  rest: 0, mbp: 1, a: 2, e: 3, i: 4, o: 5, u: 6, c: 7, eyesHalf: 8, eyesClosed: 9,
-};
-const BLEND_MS = 45;
+const SPRITE_ROW = { eyesHalf: 8, eyesClosed: 9 }; // rows of /taoleia-visemes.webp
+// Spring time constants: lips open a little faster than they close, as in speech.
+const OPEN_TAU_MS = 32;
+const CLOSE_TAU_MS = 50;
 
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -34,27 +34,22 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-/** Cuts one sprite row and fades its edges, so it melts into the face beneath. */
-function featheredPatch(sprite: HTMLImageElement, row: number, kind: "mouth" | "eyes"): HTMLCanvasElement {
+/** Cuts one eye row from the sprite and fades its edges into the face. */
+function featheredEyes(sprite: HTMLImageElement, row: number): HTMLCanvasElement {
   const c = document.createElement("canvas");
   c.width = PATCH.w;
   c.height = PATCH.h;
   const g = c.getContext("2d")!;
   g.drawImage(sprite, 0, row * PATCH.h, PATCH.w, PATCH.h, 0, 0, PATCH.w, PATCH.h);
   g.globalCompositeOperation = "destination-in";
-  const cx = PATCH.w / 2;
-  // The mouth mask hugs the lips only: swapping chin and cheeks too made the mouth look bigger.
-  const cy = kind === "mouth" ? 46 : 48;
-  const rx = kind === "mouth" ? 46 : 66;
-  const ry = kind === "mouth" ? 28 : 24;
   g.save();
-  g.translate(cx, cy);
-  g.scale(1, ry / rx);
-  const grad = g.createRadialGradient(0, 0, rx * 0.55, 0, 0, rx);
+  g.translate(PATCH.w / 2, 48);
+  g.scale(1, 24 / 66);
+  const grad = g.createRadialGradient(0, 0, 66 * 0.55, 0, 0, 66);
   grad.addColorStop(0, "rgba(0,0,0,1)");
   grad.addColorStop(1, "rgba(0,0,0,0)");
   g.fillStyle = grad;
-  g.fillRect(-rx, -rx, rx * 2, rx * 2);
+  g.fillRect(-66, -66, 132, 132);
   g.restore();
   return c;
 }
@@ -75,16 +70,14 @@ export function Avatar({ speaking, thinking }: { speaking: boolean; thinking: bo
     let cancelled = false;
     let raf = 0;
     let rest: HTMLImageElement | null = null;
-    const mouths = new Map<Viseme, HTMLCanvasElement>();
     let eyesHalf: HTMLCanvasElement | null = null;
     let eyesClosed: HTMLCanvasElement | null = null;
 
-    // Mouth state: crossfade from `from` to `to` over BLEND_MS.
-    let from: Viseme = "rest";
-    let to: Viseme = "rest";
-    let changedAt = 0;
+    const pose: MouthPose = { open: 0, width: 1 };
+    let last = performance.now();
     let peak = 0.05;
-    let nextBlink = performance.now() + 2500;
+    let nextBlink = last + 2500;
+    let dirty = true;
 
     // Cover-fit of the 720x720 source into the canvas, face kept in view.
     let scale = 1;
@@ -98,19 +91,13 @@ export function Avatar({ speaking, thinking }: { speaking: boolean; thinking: bo
       scale = Math.max(canvas.width / SOURCE, canvas.height / SOURCE);
       offX = (canvas.width - SOURCE * scale) / 2;
       offY = (canvas.height - SOURCE * scale) * FOCUS_Y;
+      dirty = true;
     };
     const observer = new ResizeObserver(resize);
     observer.observe(canvas);
     resize();
 
-    const drawPatch = (patch: HTMLCanvasElement, at: { x: number; y: number }, alpha: number) => {
-      if (alpha <= 0) return;
-      ctx.globalAlpha = alpha;
-      ctx.drawImage(patch, offX + at.x * scale, offY + at.y * scale, PATCH.w * scale, PATCH.h * scale);
-      ctx.globalAlpha = 1;
-    };
-
-    const currentViseme = (): Viseme => {
+    const targetViseme = (): Viseme => {
       const clock = voiceClock();
       if (!clock || !speakingRef.current) return "rest";
       if (clock.timeline?.length) return visemeAt(clock.timeline, clock.time);
@@ -123,32 +110,35 @@ export function Avatar({ speaking, thinking }: { speaking: boolean; thinking: bo
 
     const frame = (now: number) => {
       if (cancelled) return;
+      const dt = Math.min(64, now - last);
+      last = now;
+
       if (rest) {
-        const v = currentViseme();
-        if (v !== to) {
-          from = to;
-          to = v;
-          changedAt = now;
-        }
-        const p = Math.min(1, (now - changedAt) / BLEND_MS);
+        const target = POSES[targetViseme()]!;
+        const before = pose.open + pose.width;
+        const tau = target.open > pose.open ? OPEN_TAU_MS : CLOSE_TAU_MS;
+        const k = 1 - Math.exp(-dt / tau);
+        pose.open += (target.open - pose.open) * k;
+        pose.width += (target.width - pose.width) * k;
+        if (Math.abs(pose.open + pose.width - before) > 1e-4) dirty = true;
 
-        ctx.drawImage(rest, offX, offY, SOURCE * scale, SOURCE * scale);
-        // The rest pose already shows the closed mouth, so "rest" draws nothing.
-        // Between two open shapes cut straight, as real video frames do: a crossfade
-        // there shows two mouths at once. Fades are kept only to and from rest.
-        if (from !== "rest" && to !== "rest") drawPatch(mouths.get(to)!, MOUTH_AT, 1);
-        else {
-          if (from !== "rest") drawPatch(mouths.get(from)!, MOUTH_AT, 1 - p);
-          if (to !== "rest") drawPatch(mouths.get(to)!, MOUTH_AT, p);
-        }
-
-        // Blink: half-closed, closed, half-closed, about every 3 to 6 seconds.
         const t = now - nextBlink;
-        if (t >= 0 && eyesHalf && eyesClosed) {
-          if (t < 50) drawPatch(eyesHalf, EYES_AT, 1);
-          else if (t < 130) drawPatch(eyesClosed, EYES_AT, 1);
-          else if (t < 180) drawPatch(eyesHalf, EYES_AT, 1);
-          else nextBlink = now + 3000 + Math.random() * 3000;
+        const blinking = t >= 0 && t < 180;
+        if (t >= 180) nextBlink = now + 3000 + Math.random() * 3000;
+
+        // Redraw only when something moved: idle costs nothing.
+        if (dirty || blinking || t >= 180) {
+          dirty = false;
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.setTransform(scale, 0, 0, scale, offX, offY);
+          ctx.drawImage(rest, 0, 0, SOURCE, SOURCE);
+          drawMouth(ctx, rest, pose);
+          if (blinking && eyesHalf && eyesClosed) {
+            const eyes = t < 50 || t >= 130 ? eyesHalf : eyesClosed;
+            ctx.drawImage(eyes, EYES_AT.x, EYES_AT.y, PATCH.w, PATCH.h);
+          }
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
         }
       }
       raf = requestAnimationFrame(frame);
@@ -158,9 +148,9 @@ export function Avatar({ speaking, thinking }: { speaking: boolean; thinking: bo
       .then(([restImg, sprite]) => {
         if (cancelled) return;
         rest = restImg;
-        for (const v of VISEMES) if (v !== "rest") mouths.set(v, featheredPatch(sprite, SPRITE_ROW[v], "mouth"));
-        eyesHalf = featheredPatch(sprite, SPRITE_ROW.eyesHalf, "eyes");
-        eyesClosed = featheredPatch(sprite, SPRITE_ROW.eyesClosed, "eyes");
+        eyesHalf = featheredEyes(sprite, SPRITE_ROW.eyesHalf);
+        eyesClosed = featheredEyes(sprite, SPRITE_ROW.eyesClosed);
+        dirty = true;
       })
       .catch((err) => console.warn("[avatar] assets failed to load", err));
     raf = requestAnimationFrame(frame);
