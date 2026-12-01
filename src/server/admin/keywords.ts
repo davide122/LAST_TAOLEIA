@@ -1,6 +1,8 @@
 import "server-only";
+import { auditedTransaction } from "./audit";
+import type { AdminSession } from "../auth/session";
 import { LANGUAGES, type Lang } from "@/lib/i18n";
-import { query, transaction } from "../db";
+import { query } from "../db";
 import { translateFields } from "../ai/translate";
 
 export type KeywordGroup = {
@@ -41,7 +43,7 @@ export async function listKeywordGroups(): Promise<KeywordGroup[]> {
   return [...groups.values()];
 }
 
-export async function addKeywords(category: string, words: string[]): Promise<number> {
+export async function addKeywords(category: string, words: string[], actor?: AdminSession): Promise<number> {
   // Case-insensitive de-duplication: "Lido" and "lido" are the same keyword.
   const byLower = new Map<string, string>();
   for (const w of words.map((x) => x.trim())) {
@@ -49,33 +51,33 @@ export async function addKeywords(category: string, words: string[]): Promise<nu
   }
   const clean = [...byLower.values()];
   if (!clean.length) return 0;
-  const rows = await query<{ id: number }>(
+  const rows = await auditedTransaction(actor, (tx) => tx.query<{ id: number }>(
     `INSERT INTO keywords (keyword, category)
      SELECT w, $1 FROM unnest($2::text[]) AS w
       WHERE NOT EXISTS (SELECT 1 FROM keywords k WHERE lower(k.keyword) = lower(w) AND k.category = $1)
      RETURNING id`,
     [category.trim(), clean],
-  );
+  ));
   return rows.length;
 }
 
-export async function deleteKeyword(id: number): Promise<void> {
-  await transaction(async (tx) => {
+export async function deleteKeyword(id: number, actor?: AdminSession): Promise<void> {
+  await auditedTransaction(actor, async (tx) => {
     await tx.query(`DELETE FROM keyword_translations WHERE keyword_id = $1`, [id]);
     await tx.query(`DELETE FROM keywords WHERE id = $1`, [id]);
   });
 }
 
-export async function renameCategory(from: string, to: string): Promise<void> {
-  await transaction(async (tx) => {
+export async function renameCategory(from: string, to: string, actor?: AdminSession): Promise<void> {
+  await auditedTransaction(actor, async (tx) => {
     await tx.query(`UPDATE keywords SET category = $2 WHERE category = $1`, [from, to]);
-    await tx.query(`UPDATE activities SET category = $2 WHERE category = $1`, [from, to]);
+    await tx.query(`UPDATE activities SET category = $2, updated_at = now() WHERE category = $1`, [from, to]);
     await tx.query(`UPDATE category_translations SET category_name = $2 WHERE category_name = $1`, [from, to]);
   });
 }
 
 /** Fills in missing translations for one category and its keywords. Existing ones are kept. */
-export async function autoTranslateCategory(category: string): Promise<void> {
+export async function autoTranslateCategory(category: string, actor?: AdminSession): Promise<void> {
   const groups = await listKeywordGroups();
   const group = groups.find((g) => g.category === category);
   if (!group) return;
@@ -87,7 +89,7 @@ export async function autoTranslateCategory(category: string): Promise<void> {
     if (Object.keys(fields).length === 0) continue;
 
     const out = await translateFields(fields, lang, "short search keywords and category names of a Taormina tourist guide");
-    await transaction(async (tx) => {
+    await auditedTransaction(actor, async (tx) => {
       if (out.__category) {
         await tx.query(
           `INSERT INTO category_translations (category_name, language_code, translated_name) VALUES ($1, $2, $3)

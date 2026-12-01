@@ -1,18 +1,21 @@
 import "server-only";
+import { auditedTransaction } from "./audit";
+import type { AdminSession } from "../auth/session";
+import { StaffRole } from "../auth/guard";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { query, queryOne } from "../db";
 
 /* ---------- admins (table: users) ---------- */
 
-export type AdminUser = { id: number; name: string | null; email: string; created_at: string | null };
+export type AdminUser = { id: number; name: string | null; email: string; role: StaffRole; created_at: string | null };
 
 export async function listAdmins(): Promise<AdminUser[]> {
   // created_at may not exist on older databases; fall back gracefully.
   try {
-    return await query(`SELECT id, name, email, created_at::text FROM users ORDER BY id`);
+    return await query(`SELECT id, name, email, role, created_at::text FROM users ORDER BY id`);
   } catch {
-    return query(`SELECT id, name, email, NULL AS created_at FROM users ORDER BY id`);
+    return query(`SELECT id, name, email, role, NULL AS created_at FROM users ORDER BY id`);
   }
 }
 
@@ -26,32 +29,56 @@ export const NewAdmin = z.object({
   name: z.string().trim().min(2, "Nome obbligatorio").max(255),
   email: z.email("Email non valida").max(254).transform((e) => e.toLowerCase().trim()),
   password: PasswordSchema,
+  role: StaffRole.default("admin"),
 });
 
-export async function createAdmin(input: z.infer<typeof NewAdmin>): Promise<"ok" | "exists"> {
+export async function createAdmin(input: z.infer<typeof NewAdmin>, actor?: AdminSession): Promise<"ok" | "exists"> {
   const exists = await queryOne(`SELECT 1 FROM users WHERE lower(email) = $1`, [input.email]);
   if (exists) return "exists";
-  await query(`INSERT INTO users (name, email, password) VALUES ($1, $2, $3)`, [
-    input.name,
-    input.email,
-    await bcrypt.hash(input.password, 12),
-  ]);
-  return "ok";
+  const hash = await bcrypt.hash(input.password, 12);
+  const rows = await auditedTransaction(actor, (tx) => tx.query(
+    `INSERT INTO users (name, email, password, role) VALUES ($1, $2, $3, $4)
+     ON CONFLICT (email) DO NOTHING RETURNING id`,
+    [input.name, input.email, hash, input.role],
+  ));
+  return rows.length ? "ok" : "exists";
 }
 
-export async function deleteAdmin(id: number, currentUserId: number): Promise<"ok" | "self" | "last"> {
+export async function deleteAdmin(id: number, currentUserId: number, actor?: AdminSession): Promise<"ok" | "self" | "last"> {
   if (id === currentUserId) return "self";
-  const count = await queryOne<{ n: number }>(`SELECT count(*)::int AS n FROM users`);
-  if ((count?.n ?? 0) <= 1) return "last";
-  await query(`DELETE FROM users WHERE id = $1`, [id]);
-  return "ok";
+  return auditedTransaction(actor, async (tx) => {
+    await tx.query("SELECT pg_advisory_xact_lock(284031)");
+    const [current] = await tx.query<{ role: string }>("SELECT role FROM users WHERE id = $1", [currentUserId]);
+    if (current?.role !== "admin") throw new Error("Permessi insufficienti.");
+    const [count] = await tx.query<{ n: number }>("SELECT count(*)::int AS n FROM users");
+    if (count?.n === 1) return "last";
+    await tx.query(`DELETE FROM users WHERE id = $1`, [id]);
+    return "ok";
+  });
 }
 
-export async function changePassword(userId: number, current: string, next: string): Promise<"ok" | "wrong"> {
+export async function changePassword(userId: number, current: string, next: string, actor?: AdminSession): Promise<"ok" | "wrong"> {
   const user = await queryOne<{ password: string }>(`SELECT password FROM users WHERE id = $1`, [userId]);
   if (!user || !(await bcrypt.compare(current, user.password))) return "wrong";
-  await query(`UPDATE users SET password = $2 WHERE id = $1`, [userId, await bcrypt.hash(next, 12)]);
-  return "ok";
+  const hash = await bcrypt.hash(next, 12);
+  const rows = await auditedTransaction(actor, (tx) => tx.query(
+    `UPDATE users SET password = $2 WHERE id = $1 AND password = $3 RETURNING id`,
+    [userId, hash, user.password],
+  ));
+  return rows.length ? "ok" : "wrong";
+}
+
+// Only admins may change another account's role. Self-changes are excluded by the action.
+export async function changeStaffRole(id: number, role: StaffRole, actor: AdminSession) {
+  await auditedTransaction(actor, async (tx) => {
+    await tx.query("SELECT pg_advisory_xact_lock(284031)");
+    const [current] = await tx.query<{ role: string }>("SELECT role FROM users WHERE id = $1", [actor.userId]);
+    if (current?.role !== "admin") throw new Error("Permessi insufficienti.");
+    await tx.query(
+      `UPDATE users SET role = $2 WHERE id = $1 AND id <> $3 AND role <> $2`,
+      [id, role, actor.userId],
+    );
+  });
 }
 
 /* ---------- newsletter (table: emailnova) ---------- */

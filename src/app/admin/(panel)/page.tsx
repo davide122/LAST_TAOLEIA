@@ -14,7 +14,7 @@ import { requireAdminPage } from "@/server/auth/guard";
 import { dateInRome } from "@/server/sponsorship/dates";
 
 export default async function Overview() {
-  await requireAdminPage();
+  const { role } = await requireAdminPage();
   const [overview, perDay, langs, cards, terms, gaps, sponsorship] = await Promise.all([
     getOverview(),
     conversationsPerDay(30),
@@ -22,7 +22,7 @@ export default async function Overview() {
     topCards(8),
     topTerms(24),
     unansweredHints(8),
-    getSponsorshipOverview(dateInRome()),
+    role === "admin" ? getSponsorshipOverview(dateInRome()) : null,
   ]);
 
   const max = Math.max(1, ...perDay.map((d) => d.count));
@@ -41,6 +41,7 @@ export default async function Overview() {
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
+        {sponsorship && <>
         <Panel title="Sponsorizzazioni" className="lg:col-span-2">
           <dl className="grid gap-5 sm:grid-cols-3">
             <div>
@@ -73,6 +74,7 @@ export default async function Overview() {
           )}
         </Panel>
 
+        </>}
         <Panel title="Conversazioni al giorno" className="lg:col-span-2">
           {perDay.length === 0 ? (
             <EmptyState title="Nessun dato ancora" />

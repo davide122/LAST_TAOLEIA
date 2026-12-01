@@ -1,7 +1,9 @@
 import "server-only";
+import { auditedTransaction } from "./audit";
+import type { AdminSession } from "../auth/session";
 import { z } from "zod";
 import { LANGUAGES, type Lang } from "@/lib/i18n";
-import { query, queryOne, transaction } from "../db";
+import { query, queryOne } from "../db";
 import { translateFields } from "../ai/translate";
 import { resolveCoordinates } from "../activities/geo";
 import { dateInRome } from "../sponsorship/dates";
@@ -122,7 +124,7 @@ export async function getActivity(id: number): Promise<ActivityRecord | null> {
   return row;
 }
 
-export async function saveActivity(id: number | null, input: ActivityInput): Promise<number> {
+export async function saveActivity(id: number | null, input: ActivityInput, actor?: AdminSession): Promise<number> {
   // Exactly one main image when there are images.
   const images = input.images.map((img, i) => ({ ...img, is_main: false, _i: i }));
   const main = input.images.findIndex((i) => i.is_main);
@@ -132,7 +134,7 @@ export async function saveActivity(id: number | null, input: ActivityInput): Pro
   const coords = await resolveCoordinates(input.google_maps_url);
   const allColumns = [...COLUMNS, "latitude", "longitude"];
 
-  return transaction(async (tx) => {
+  return auditedTransaction(actor, async (tx) => {
     // `email` is NOT NULL in the production schema: store "" rather than NULL.
     const values = [
       ...COLUMNS.map((c) => (c === "email" ? (input.email ?? "") : input[c])),
@@ -167,10 +169,12 @@ export async function saveActivity(id: number | null, input: ActivityInput): Pro
 }
 
 /** Finds map positions for activities that have a Maps link but no stored coordinates yet. */
-export async function backfillCoordinates(): Promise<{ updated: number; failed: string[] }> {
+export async function backfillCoordinates(actor?: AdminSession, ids?: number[]): Promise<{ updated: number; failed: string[] }> {
   const rows = await query<{ id: number; name: string; google_maps_url: string }>(
     `SELECT id, name, google_maps_url FROM activities
-      WHERE latitude IS NULL AND google_maps_url IS NOT NULL AND google_maps_url <> ''`,
+      WHERE (latitude IS NULL OR longitude IS NULL) AND google_maps_url IS NOT NULL AND google_maps_url <> ''
+        AND ($1::int[] IS NULL OR id = ANY($1))` ,
+    [ids ?? null],
   );
   let updated = 0;
   const failed: string[] = [];
@@ -180,15 +184,19 @@ export async function backfillCoordinates(): Promise<{ updated: number; failed: 
       failed.push(r.name);
       continue;
     }
-    await query(`UPDATE activities SET latitude = $2, longitude = $3 WHERE id = $1`, [r.id, coords[0], coords[1]]);
-    updated++;
+    const rows = await auditedTransaction(actor, (tx) => tx.query(
+      `UPDATE activities SET latitude = $2, longitude = $3, updated_at = now()
+        WHERE id = $1 AND google_maps_url = $4 AND (latitude IS NULL OR longitude IS NULL) RETURNING id`,
+      [r.id, coords[0], coords[1], r.google_maps_url],
+    ));
+    updated += rows.length;
   }
   return { updated, failed };
 }
 
-export async function deleteActivity(id: number): Promise<void> {
+export async function deleteActivity(id: number, actor?: AdminSession): Promise<void> {
   // activity_images and activity_translations cascade.
-  await query(`DELETE FROM activities WHERE id = $1`, [id]);
+  await auditedTransaction(actor, (tx) => tx.query(`DELETE FROM activities WHERE id = $1`, [id]));
 }
 
 /* ---------- translations ---------- */
@@ -209,19 +217,20 @@ export async function saveTranslation(
   activityId: number,
   lang: Lang,
   fields: Record<TranslatedField, string | null>,
+  actor?: AdminSession,
 ): Promise<void> {
   const values = TRANSLATED_FIELDS.map((f) => fields[f]?.trim() || null);
-  await query(
+  await auditedTransaction(actor, (tx) => tx.query(
     `INSERT INTO activity_translations (activity_id, language_code, ${TRANSLATED_FIELDS.join(", ")})
      VALUES ($1, $2, ${TRANSLATED_FIELDS.map((_, i) => `$${i + 3}`).join(", ")})
      ON CONFLICT (activity_id, language_code) DO UPDATE SET
        ${TRANSLATED_FIELDS.map((f) => `${f} = EXCLUDED.${f}`).join(", ")}, updated_at = now()`,
     [activityId, lang, ...values],
-  );
+  ));
 }
 
 /** Machine-translates the Italian fields into every other language and stores them. */
-export async function autoTranslateActivity(activityId: number, langs: Lang[] = LANGUAGES.filter((l) => l !== "it")) {
+export async function autoTranslateActivity(activityId: number, langs: Lang[] = LANGUAGES.filter((l) => l !== "it"), actor?: AdminSession) {
   const source = await queryOne<Record<TranslatedField, string | null>>(
     `SELECT ${TRANSLATED_FIELDS.join(", ")} FROM activities WHERE id = $1`,
     [activityId],
@@ -229,6 +238,6 @@ export async function autoTranslateActivity(activityId: number, langs: Lang[] = 
   if (!source) throw new Error("not_found");
   for (const lang of langs) {
     const translated = await translateFields(source, lang, "a venue or attraction card in a Taormina tourist guide");
-    await saveTranslation(activityId, lang, translated);
+    await saveTranslation(activityId, lang, translated, actor);
   }
 }

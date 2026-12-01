@@ -1,3 +1,4 @@
+import { requireAdminPage } from "@/server/auth/guard";
 import Link from "next/link";
 import { listCategories } from "@/server/admin/activities";
 import { PageHeader } from "@/features/admin/ui";
@@ -5,6 +6,7 @@ import { ActivityForm } from "../ActivityForm";
 import { saveActivityAction } from "../actions";
 
 export default async function NewActivityPage() {
+  await requireAdminPage();
   const categories = await listCategories();
   return (
     <>

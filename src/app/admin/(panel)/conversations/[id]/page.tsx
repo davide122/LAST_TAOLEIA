@@ -1,9 +1,11 @@
+import { requireAdminPage } from "@/server/auth/guard";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getConversation } from "@/server/admin/insights";
 import { formatDate, PageHeader } from "@/features/admin/ui";
 
 export default async function ConversationPage({ params }: PageProps<"/admin/conversations/[id]">) {
+  await requireAdminPage();
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) notFound();
   const data = await getConversation(id);

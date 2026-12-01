@@ -15,7 +15,7 @@ export default async function setup() {
   const db = await PGlite.create({ extensions: { pg_trgm } });
   const root = path.resolve(__dirname, "..");
   await db.exec(fs.readFileSync(path.join(root, "test/fixtures/legacy-schema.sql"), "utf8"));
-  for (const file of ["001_baseline.sql", "002_sponsorship.sql"]) {
+  for (const file of ["001_baseline.sql", "002_sponsorship.sql", "003_backoffice.sql"]) {
     const migration = fs.readFileSync(path.join(root, "db/migrations", file), "utf8");
     await db.exec(migration);
     await db.exec(migration);

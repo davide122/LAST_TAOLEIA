@@ -1,6 +1,8 @@
 import "server-only";
+import { auditedTransaction } from "./audit";
+import type { AdminSession } from "../auth/session";
 import { z } from "zod";
-import { query, queryOne, transaction } from "../db";
+import { query, queryOne } from "../db";
 
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Orario non valido (HH:MM)");
 
@@ -56,8 +58,8 @@ export async function getItinerary(id: number): Promise<(ItineraryInput & { id: 
   return { ...it, description: it.description, cover_image: it.cover_image, stops };
 }
 
-export async function saveItinerary(id: number | null, input: ItineraryInput): Promise<number> {
-  return transaction(async (tx) => {
+export async function saveItinerary(id: number | null, input: ItineraryInput, actor?: AdminSession): Promise<number> {
+  return auditedTransaction(actor, async (tx) => {
     let itineraryId: number;
     if (id === null) {
       const rows = await tx.query<{ id: number }>(
@@ -86,6 +88,6 @@ export async function saveItinerary(id: number | null, input: ItineraryInput): P
   });
 }
 
-export async function deleteItinerary(id: number): Promise<void> {
-  await query(`DELETE FROM itineraries WHERE id = $1`, [id]);
+export async function deleteItinerary(id: number, actor?: AdminSession): Promise<void> {
+  await auditedTransaction(actor, (tx) => tx.query(`DELETE FROM itineraries WHERE id = $1`, [id]));
 }

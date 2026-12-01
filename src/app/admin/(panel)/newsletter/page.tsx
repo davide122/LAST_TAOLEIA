@@ -1,9 +1,11 @@
+import { requireAdminPage } from "@/server/auth/guard";
 import { listSubscribers } from "@/server/admin/people";
 import { ActionButton } from "@/features/admin/forms";
 import { Badge, ButtonLink, EmptyState, formatDate, PageHeader } from "@/features/admin/ui";
 import { deleteSubscriberAction } from "./actions";
 
 export default async function NewsletterPage() {
+  const { role } = await requireAdminPage();
   const subscribers = await listSubscribers();
   const verified = subscribers.filter((s) => s.is_verified).length;
 
@@ -36,9 +38,9 @@ export default async function NewsletterPage() {
                   <td className="hidden px-4 py-3 sm:table-cell">{s.language?.toUpperCase() ?? "—"}</td>
                   <td className="hidden px-4 py-3 text-lagoon-700/70 md:table-cell">{formatDate(s.created_at)}</td>
                   <td className="px-4 py-3 text-right">
-                    <ActionButton action={deleteSubscriberAction.bind(null, s.id)} confirm={`Rimuovere ${s.email}? (diritto all'oblio)`} variant="danger">
+                    {role === "admin" && <ActionButton action={deleteSubscriberAction.bind(null, s.id)} confirm={`Rimuovere ${s.email}? (diritto all'oblio)`} variant="danger">
                       Rimuovi
-                    </ActionButton>
+                    </ActionButton>}
                   </td>
                 </tr>
               ))}

@@ -20,6 +20,12 @@ export function NewAdminForm() {
       <Field label="Password iniziale" hint="Almeno 12 caratteri, con lettere e numeri" error={err("password")}>
         <input name="password" type="password" required minLength={12} autoComplete="new-password" className={inputClass} />
       </Field>
+      <Field label="Ruolo">
+        <select name="role" className={inputClass} defaultValue="editor">
+          <option value="editor">Redattore</option>
+          <option value="admin">Amministratore</option>
+        </select>
+      </Field>
       <SubmitButton>Crea accesso</SubmitButton>
       <ActionMessage state={state} />
     </form>

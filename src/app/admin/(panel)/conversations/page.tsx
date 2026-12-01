@@ -1,9 +1,11 @@
+import { requireAdminPage } from "@/server/auth/guard";
 import Link from "next/link";
 import { LANGUAGES } from "@/lib/i18n";
 import { listConversations } from "@/server/admin/insights";
 import { EmptyState, formatDate, inputClass, PageHeader } from "@/features/admin/ui";
 
 export default async function ConversationsPage({ searchParams }: PageProps<"/admin/conversations">) {
+  await requireAdminPage();
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
   const lang = typeof sp.lang === "string" && (LANGUAGES as readonly string[]).includes(sp.lang) ? sp.lang : undefined;
