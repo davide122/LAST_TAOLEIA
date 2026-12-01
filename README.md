@@ -63,7 +63,7 @@ public/sw.js              service worker
 
 - **Admin.** Every `/admin` page and `/api/admin` route needs a signed session cookie (HS256, 8 hours, httpOnly). `proxy.ts` checks it first, and every page and handler checks it again on its own. There is no public registration: admins are created directly in the database.
 - **Paid endpoints.** `/api/chat` and `/api/tts` accept only same-origin requests and are rate limited per IP. The limiter keeps its counts in memory, per server instance; for a global limit, move it to Redis.
-- **Database.** Every query is parameterized, and the browser never receives a database id.
+- **Database.** Queries are parameterized. The database connection stays on the server.
 
 ### Creating an admin
 
@@ -83,6 +83,10 @@ Run the migrations in order. They only add what is missing (`IF NOT EXISTS`) and
 psql "$DATABASE_URL" -f db/migrations/001_baseline.sql
 psql "$DATABASE_URL" -f db/migrations/002_sponsorship.sql
 psql "$DATABASE_URL" -f db/migrations/003_backoffice.sql
+psql "$DATABASE_URL" -f db/migrations/004_activity_images.sql
+psql "$DATABASE_URL" -f db/migrations/004_partner_bookings.sql
+psql "$DATABASE_URL" -f db/migrations/004_place_kinds.sql
+psql "$DATABASE_URL" -f db/migrations/004_visitor_itineraries.sql
 ```
 
 ## Environment
@@ -96,7 +100,7 @@ See `.env.example`. `AUTH_SECRET` replaces the old `JWT_SECRET`; the old name is
 - **Overview**: conversations, languages, popular cards and topics, unanswered questions, sponsorship revenue and upcoming expirations.
 - **Activities**: paginated search, filters and health flags. Select up to 50 rows to recategorise them, generate translations sequentially or resolve missing map positions. The editor has a visitor preview and 12 weeks of card statistics. Administrators can edit payments and print a date-range report for a partner.
 - **Categories and keywords**: teach the assistant which words mean which topic, with AI translation of the missing ones.
-- **Itineraries**: day-by-day editor with timed stops.
+- **Itineraries**: day-by-day editor with timed stops linked to activities. Review existing drafts and publish each itinerary you want visitors to see.
 - **Conversations**: searchable log, with the cards each one opened.
 - **Newsletter**: subscribers, CSV export of confirmed ones (safe against spreadsheet formula injection), removal on request.
 - **Partners**: receipts, active coverage, 30 days of card opens, cost per open and CSV export.
@@ -105,6 +109,23 @@ See `.env.example`. `AUTH_SECRET` replaces the old `JWT_SECRET`; the old name is
 - **Settings**: control the public Partner label. It is enabled by default. The disclosure is described at `/come-funziona`.
 
 Press **⌘K** or **Ctrl+K** from any backoffice page to search for an activity or jump to a section.
+
+### Photo uploads
+
+Set `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` on the host. The uploader uses Cloudinary dynamic folders and stores photos in `taoleia/activities/{id}`. Save a new activity before uploading its photos. Staff can paste URLs when Cloudinary is unconfigured and can remove photos from an activity. Existing URLs keep working. If you also want to remove the original from storage, delete it from the Cloudinary Media Library after checking that no other activity uses it. The editor and server validate the 10 MB limit before attaching images. Set a 10 MB image upload limit on the Cloudinary account if it must reject oversized bytes at ingress. [Cloudinary upload limits](https://cloudinary.com/documentation/upload_widget_reference)
+
+### Partner area and bookings
+
+Create partner accounts from an activity’s editor. Give the partner the temporary password and the `/partner/login` URL. The first sign-in consumes the password and starts a short session to choose a new one. Resetting the password or disabling the account revokes its sessions. Partner pages and CSV responses are private and marked `no-store`.
+
+Set the renewal email and whether to display sponsorship amounts under **Impostazioni**. A place can accept booking requests when staff set **Prenotabile** to **Sì**. New requests are saved as pending. The app uses the newsletter’s SMTP settings and sends the business notification to the booking email, then the first enabled partner account or the activity contact as fallbacks. If email delivery fails, the saved request or decision remains visible in the dashboard.
+
+**Booking data retention.** Schedule a daily job in the hosting or database scheduler to delete bookings 180 days after the booking date, including visitor name, email, phone and notes. For example, schedule this SQL at 03:00 in `Europe/Rome`. Apply the same retention to downloaded CSVs and any copies held by your SMTP provider or business partners.
+
+```sql
+DELETE FROM bookings
+WHERE booking_date <= (CURRENT_TIMESTAMP AT TIME ZONE 'Europe/Rome')::date - 180;
+```
 
 The assistant caches search results for five minutes, so edits to an activity reach the chat within five minutes.
 
@@ -134,7 +155,7 @@ The public map and category endpoints cache their responses at the CDN for five 
 4. ✅ Analytics: conversations, most-opened cards, frequent topics, unanswered questions
 5. ✅ PWA and offline, newsletter double opt-in, integration and end-to-end tests
 
-Possible next steps: image upload to object storage instead of pasting URLs; a global rate limit in Redis; showing itineraries to visitors in the chat; browser end-to-end tests (Playwright).
+Possible next steps include a shared rate limiter, connecting the booking and itinerary components in the chat, and browser end-to-end tests.
 
 ## Taoleia's lip sync
 
