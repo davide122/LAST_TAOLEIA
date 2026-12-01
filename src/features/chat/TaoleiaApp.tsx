@@ -75,7 +75,7 @@ export function TaoleiaApp() {
   const conversationStarted = chat.messages.some((m) => m.role === "user");
 
   return (
-    <div className="relative flex h-dvh flex-col overflow-hidden">
+    <div className="relative h-dvh overflow-hidden lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,36rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,40rem)]">
       {/* Background: Taormina, softly blurred under a lagoon gradient. */}
       <div aria-hidden className="absolute inset-0 -z-10">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -83,10 +83,19 @@ export function TaoleiaApp() {
         <div className="absolute inset-0 bg-gradient-to-b from-lagoon-950/60 via-lagoon-900/80 to-lagoon-950" />
       </div>
 
-      <header className="flex items-center justify-between gap-3 px-4 pb-2 pt-[max(env(safe-area-inset-top),1rem)]">
+      {/* Taoleia's stage: she is the protagonist and never shrinks to an icon. */}
+      <section
+        aria-label="Taoleia"
+        className={`relative px-3 pt-[max(env(safe-area-inset-top),0.75rem)] transition-[height] duration-500 ease-out lg:h-dvh lg:p-6 ${
+          conversationStarted || tab === "map" ? "h-[40dvh]" : "h-[52dvh]"
+        }`}
+      >
+        <Avatar speaking={voice.speaking} thinking={chat.busy} />
+
+        <header className="absolute inset-x-3 top-[max(env(safe-area-inset-top),0.75rem)] flex items-start justify-between gap-3 rounded-t-[2rem] bg-gradient-to-b from-lagoon-950/70 to-transparent px-4 pb-8 pt-4 lg:inset-x-6 lg:top-6">
         <div>
-          <p className="font-display text-2xl leading-none">Taoleia</p>
-          <p className="text-xs text-sand-100/60">That&apos;s Taormina</p>
+          <p className="font-display text-2xl leading-none drop-shadow">Taoleia</p>
+          <p className="text-xs text-sand-100/80 drop-shadow">That&apos;s Taormina</p>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -108,19 +117,21 @@ export function TaoleiaApp() {
           </button>
           <LanguageSelect lang={lang} onChange={changeLanguage} />
         </div>
-      </header>
+        </header>
+      </section>
 
+      <div
+        className={`flex min-h-0 flex-col transition-[height] duration-500 ease-out lg:h-dvh lg:pt-6 ${
+          conversationStarted || tab === "map" ? "h-[60dvh]" : "h-[48dvh]"
+        }`}
+      >
       {!online && (
-        <p role="status" className="mx-4 rounded-full bg-amber-500/90 px-4 py-1.5 text-center text-sm text-lagoon-950">
+        <p role="status" className="mx-4 mt-2 rounded-full bg-amber-500/90 px-4 py-1.5 text-center text-sm text-lagoon-950">
           {t.offline}
         </p>
       )}
 
-      <div className="px-4 py-2">
-        <Avatar speaking={voice.speaking} compact={conversationStarted || tab === "map"} />
-      </div>
-
-      <main className="relative mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col px-4">
+      <main className="relative mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col px-4 pt-3">
         {tab === "chat" ? (
           <div className="scrollbar-none min-h-0 flex-1 space-y-3 overflow-y-auto pb-4" aria-live="polite">
             {storedLang !== undefined && !needsLanguage && (
@@ -218,6 +229,7 @@ export function TaoleiaApp() {
           ))}
         </nav>
       </footer>
+      </div>
 
       {needsLanguage && <LanguageGate onPick={pickLanguage} />}
       <ServiceWorker />

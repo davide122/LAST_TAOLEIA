@@ -15,6 +15,46 @@ const STORAGE_KEY = "taoleia.voice";
 let sharedAudio: HTMLAudioElement | null = null;
 const getAudio = () => (sharedAudio ??= new Audio());
 
+// Live loudness of Taoleia's voice, read by the avatar to move her lips in time.
+let analyser: AnalyserNode | null = null;
+let audioContext: AudioContext | null = null;
+let samples: Float32Array<ArrayBuffer> | null = null;
+
+/** Wires the shared audio element through an analyser. Must run inside a user gesture's call chain. */
+function ensureAnalyser(audio: HTMLAudioElement) {
+  if (audioContext) {
+    void audioContext.resume();
+    return;
+  }
+  try {
+    audioContext = new AudioContext();
+    const source = audioContext.createMediaElementSource(audio);
+    analyser = audioContext.createAnalyser();
+    analyser.fftSize = 1024;
+    analyser.smoothingTimeConstant = 0.2;
+    source.connect(analyser);
+    analyser.connect(audioContext.destination);
+    samples = new Float32Array(analyser.fftSize);
+    void audioContext.resume();
+  } catch (err) {
+    // Without Web Audio the avatar falls back to talking for the whole clip.
+    console.warn("[voice] analyser unavailable", err);
+    analyser = null;
+  }
+}
+
+/**
+ * Current voice loudness (RMS, roughly 0 to 0.5), or null when it cannot be
+ * measured. Called every animation frame by the avatar: no allocation here.
+ */
+export function voiceLevel(): number | null {
+  if (!analyser || !samples) return null;
+  analyser.getFloatTimeDomainData(samples);
+  let sum = 0;
+  for (let i = 0; i < samples.length; i++) sum += samples[i]! * samples[i]!;
+  return Math.sqrt(sum / samples.length);
+}
+
 /**
  * One audio channel for the whole app: Taoleia's replies and audio guides share
  * it, so two voices never talk over each other.
@@ -54,6 +94,8 @@ export function useVoice() {
       const controller = new AbortController();
       requestRef.current = controller;
       setLoadingKey(key);
+      // The analyser is only created inside a real tap (see the effect below); here we just wake it.
+      if (audioContext?.state === "suspended") await audioContext.resume().catch(() => {});
       try {
         const res = await fetch("/api/tts", {
           method: "POST",
@@ -94,6 +136,18 @@ export function useVoice() {
   }, [enabled, setStored, stop]);
 
   useEffect(() => stop, [stop]);
+
+  // Routing audio through Web Audio is only safe from inside a user gesture:
+  // created elsewhere, Safari keeps the context suspended and the voice goes silent.
+  useEffect(() => {
+    const unlock = () => ensureAnalyser(getAudio());
+    window.addEventListener("pointerdown", unlock, { once: true, capture: true });
+    window.addEventListener("keydown", unlock, { once: true, capture: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlock, { capture: true });
+      window.removeEventListener("keydown", unlock, { capture: true });
+    };
+  }, []);
 
   return { enabled, speaking, loadingKey, activeKey, speak, stop, toggle };
 }
