@@ -62,7 +62,7 @@ const kindGroups = {
   restaurant: "food", bar: "food", beach: "beach", beach_club: "beach",
   monument: "culture", church: "culture", museum: "culture",
   viewpoint: "nature", park: "nature", shop: "shopping", tour: "experience",
-  wellness: "experience", hotel: "stay", event: "events", other_business: "other",
+  wellness: "experience", hotel: "stay", event: "events", other_business: "other", editorial: "culture",
 } satisfies Record<keyof typeof PLACE_KINDS, Group>;
 
 const byKind = new Map(Object.entries(PLACE_KINDS).map(([id, kind]) => [
