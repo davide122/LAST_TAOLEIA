@@ -67,3 +67,74 @@ body {
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+.taoleia-visitor {
+  display: grid;
+  grid-template-rows: 52dvh minmax(0, 1fr);
+  transition: grid-template-rows 340ms cubic-bezier(.25, .75, .24, 1);
+}
+
+.taoleia-visitor[data-conversation="true"] {
+  grid-template-rows: 40dvh minmax(0, 1fr);
+}
+
+.taoleia-visitor[data-tab="map"] {
+  grid-template-rows: calc(65px + env(safe-area-inset-top)) minmax(0, 1fr);
+}
+
+.taoleia-stage { z-index: 1; }
+.taoleia-stage-portrait { animation: fadeIn 300ms ease-out; }
+
+.taoleia-header {
+  inset: max(env(safe-area-inset-top), .75rem) .75rem auto;
+  padding: 1rem 1rem 2rem;
+  border-radius: 2rem 2rem 0 0;
+  background: linear-gradient(to bottom, #061f24b3, transparent);
+}
+
+.taoleia-header-portrait {
+  width: 0;
+  height: 0;
+  opacity: 0;
+}
+
+[data-tab="map"] .taoleia-header {
+  inset: env(safe-area-inset-top) 0 auto;
+  height: 65px;
+  padding: 0 13px;
+  border-radius: 0;
+  background: var(--color-lagoon-900);
+}
+
+[data-tab="map"] .taoleia-stage { background: var(--color-lagoon-900); }
+
+[data-tab="map"] .taoleia-header-portrait {
+  width: 40px;
+  height: 40px;
+  opacity: 1;
+  animation: fadeIn 250ms ease-out;
+}
+
+.taoleia-header-portrait img {
+  transform: scale(1.6);
+  transform-origin: 50% 27%;
+}
+
+.taoleia-map-footer {
+  border-top: 1px solid #fffaf019;
+  background: var(--color-lagoon-900);
+}
+
+@media (min-width: 1024px) {
+  .taoleia-visitor[data-tab="chat"] {
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 36rem);
+  }
+
+  [data-tab="chat"] .taoleia-header { inset: 1.5rem 1.5rem auto; }
+}
+
+@media (min-width: 1280px) {
+  .taoleia-visitor[data-tab="chat"] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 40rem);
+  }
+}

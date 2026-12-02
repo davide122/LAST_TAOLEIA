@@ -2,6 +2,21 @@ import type { MapPoint } from "@/lib/types";
 
 export type Coordinates = [lat: number, lng: number];
 
+export const TAORMINA: Coordinates = [37.8516, 15.2853];
+const DAY_TRIP_KM = 25;
+
+export function splitMapPlaces<T extends { lat: number; lng: number }>(points: readonly T[]) {
+  const local: T[] = [];
+  const trips: { point: T; km: number }[] = [];
+  for (const point of points) {
+    const km = distanceInKm(TAORMINA, point);
+    if (km > DAY_TRIP_KM) trips.push({ point, km });
+    else local.push(point);
+  }
+  return { local, trips };
+}
+
+
 export function distanceInKm(from: Coordinates, point: { lat: number; lng: number }) {
   const radians = Math.PI / 180;
   const [lat, lng] = from;
