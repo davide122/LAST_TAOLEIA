@@ -1,5 +1,7 @@
 import "server-only";
 import type { Lang } from "@/lib/i18n";
+import type { Availability } from "@/lib/availability";
+import { availabilityOn } from "../availability/repository";
 import type { ActivityCard } from "@/lib/types";
 import { dateInRome } from "../sponsorship/dates";
 import { getSponsorshipWeights } from "../sponsorship/repository";
@@ -18,7 +20,7 @@ import {
   type Topic,
 } from "./text";
 
-type PlaceOption = { id: number; name: string; category: string | null; short_hint: string | null };
+type PlaceOption = { id: number; name: string; category: string | null; short_hint: string | null; availability: Availability };
 
 export type SearchResult =
   | { status: "found"; card: ActivityCard }
@@ -135,14 +137,21 @@ async function rankOptions(
   scored: ScoredCandidate[], threshold: number, today: string, limit = MAX_OPTIONS, rotate = false,
 ): Promise<PlaceOption[]> {
   const eligible = scored.filter((candidate) => candidate.relevance >= threshold);
-  const weights = await getSponsorshipWeights(eligible.map(({ row }) => row.id), today);
+  const ids = eligible.map(({ row }) => row.id);
+  const [weights, availability] = await Promise.all([getSponsorshipWeights(ids, today), availabilityOn(ids, today)]);
+  type RankedCandidate = ScoredCandidate & { bonus: number; availability: Availability };
+  const compare = (a: RankedCandidate, b: RankedCandidate) =>
+    Number(a.availability.status === "closed") - Number(b.availability.status === "closed") || compareActivityRank(a, b);
   const ranked = eligible
-    .map((candidate) => {
+    .map((candidate): RankedCandidate => {
       const weight = weights.get(candidate.row.id) ?? 0;
       const rankedWeight = rotate ? Math.ceil(weight * 10) / 10 : weight;
-      return { ...candidate, bonus: sponsorshipBonus(candidate.relevance, threshold, rankedWeight) };
+      return {
+        ...candidate, bonus: sponsorshipBonus(candidate.relevance, threshold, rankedWeight),
+        availability: availability.get(candidate.row.id) ?? { status: "open" },
+      };
     })
-    .sort((a, b) => compareActivityRank(a, b) || a.row.id - b.row.id);
+    .sort((a, b) => compare(a, b) || a.row.id - b.row.id);
 
   // For equal relevance and sponsor weight band, advance one place each calendar day.
   const day = Date.parse(today) / 86_400_000;
@@ -152,16 +161,17 @@ async function rankOptions(
     const first = ranked[start]!;
     let end = start + 1;
     if (rotate && first.bonus > 0) {
-      while (end < ranked.length && compareActivityRank(first, ranked[end]!) === 0) end++;
+      while (end < ranked.length && compare(first, ranked[end]!) === 0) end++;
     }
     const size = end - start;
     const offset = ((day % size) + size) % size;
     for (let i = 0; i < size && options.length < limit; i++) {
-      const { row } = ranked[start + (offset + i) % size]!;
+      const { row, availability } = ranked[start + (offset + i) % size]!;
       options.push({
         id: row.id,
         name: row.name,
         category: row.category,
+        availability,
         short_hint: row.description?.replace(/\s+/g, " ").trim().slice(0, 120) || null,
       });
     }

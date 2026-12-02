@@ -24,6 +24,7 @@ export type ActivityListItem = SponsorshipDates & {
   has_audio: boolean;
   translations: string[];
   published: boolean;
+  reservable: boolean;
   can_resolve_position: boolean;
   has_kind: boolean;
   has_hours: boolean;
@@ -77,7 +78,8 @@ export async function listActivities(opts: Partial<ListOptions>, showSponsorship
         LIMIT CASE WHEN $8::boolean THEN NULL ELSE $5::int END
         OFFSET CASE WHEN $8::boolean THEN 0 ELSE $6::int END
      ), checks AS (
-       SELECT a.id, a.name, a.category, a.address, a.updated_at::text, a.published, e.active_until, e.expired_on, e.position,
+       SELECT a.id, a.name, a.category, a.address, a.updated_at::text, a.published,
+              a.attributes @> '{"reservable":true}'::jsonb AS reservable, e.active_until, e.expired_on, e.position,
               (SELECT COALESCE(NULLIF(thumbnail_url, ''), image_url) FROM activity_images i
                 WHERE i.activity_id = a.id AND NULLIF(btrim(image_url), '') IS NOT NULL
                 ORDER BY is_main DESC NULLS LAST, id LIMIT 1) AS image,
@@ -234,7 +236,7 @@ export const ActivityInput = z.object({
 }).transform((input, ctx) => {
   const attributes = attributeSchema(input.kind).safeParse(input.attributes);
   if (!attributes.success) {
-    for (const issue of attributes.error.issues) ctx.issues.push({ code: "custom", path: ["attributes", ...issue.path], message: "Controlla il valore inserito.", input: input.attributes });
+    for (const issue of attributes.error.issues) ctx.issues.push({ code: "custom", path: ["attributes", ...issue.path], message: issue.code === "custom" ? issue.message : "Controlla il valore inserito.", input: input.attributes });
     return z.NEVER;
   }
   return { ...input, attributes: attributes.data as PlaceAttributes };

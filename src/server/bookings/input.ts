@@ -1,9 +1,11 @@
 import { z } from "zod";
+import { bookingTime } from "@/lib/place-kinds";
 import { LANGUAGES } from "@/lib/i18n";
 import { EntityId } from "../admin/validation";
 import { dateInRome } from "../sponsorship/dates";
 
 const date = z.iso.date().refine((value) => value > "0000-12-31");
+export const BookingDate = date.refine((value) => value >= dateInRome());
 export const BookingStatuses = z.enum(["pending", "confirmed", "declined", "cancelled"]);
 export const BookingDecision = z.enum(["confirmed", "declined"]);
 export const BookingInput = z.object({
@@ -12,8 +14,8 @@ export const BookingInput = z.object({
   visitorName: z.string().trim().min(2).max(120),
   email: z.string().trim().pipe(z.email().max(254)),
   phone: z.union([z.literal(""), z.string().trim().regex(/^\+?[\d ().-]{5,35}$/)]).optional(),
-  date: date.refine((value) => value >= dateInRome()),
-  time: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/),
+  date: BookingDate,
+  time: bookingTime,
   partySize: z.number().int().min(1).max(100),
   notes: z.string().trim().max(1000).optional(),
   language: z.enum(LANGUAGES),

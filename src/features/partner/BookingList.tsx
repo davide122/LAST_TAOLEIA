@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { dateInRome } from "@/server/sponsorship/dates";
 import { Badge, Button, ButtonLink, EmptyState, Field, formatCalendarDate, inputClass, Panel } from "@/features/admin/ui";
 import type { BookingFilters } from "@/server/bookings/input";
 import { BOOKING_PAGE_SIZE, type Booking } from "@/server/bookings/repository";
@@ -15,6 +16,7 @@ export function BookingList({ filters, rows, admin = false, period }: {
   admin?: boolean;
   period?: number;
 }) {
+  const today = dateInRome();
   const base = admin ? "/admin/bookings" : "/partner";
   const params = new URLSearchParams();
   if (filters.status) params.set("status", filters.status);
@@ -52,6 +54,7 @@ export function BookingList({ filters, rows, admin = false, period }: {
                 <Badge tone={booking.status === "confirmed" ? "good" : booking.status === "pending" ? "warn" : "neutral"}>
                   {bookingStatusLabels[booking.status]}
                 </Badge>
+                {!admin && booking.booking_date === today && <Badge>Oggi</Badge>}
                 {admin && <span className="text-sm text-lagoon-700">{booking.activity_name}</span>}
               </div>
               <p className="text-sm">{formatCalendarDate(booking.booking_date)} · {booking.booking_time} · {booking.party_size} {booking.party_size === 1 ? "persona" : "persone"}</p>

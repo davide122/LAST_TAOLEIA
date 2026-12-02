@@ -1,3 +1,5 @@
+import { WEEKDAYS_IT } from "@/lib/availability";
+import { PLACE_KINDS, PlaceKindSchema } from "@/lib/place-kinds";
 import { formatMoney } from "./ui";
 import type { AuditEntry } from "@/server/admin/review";
 
@@ -14,9 +16,11 @@ const labels: Record<string, string> = {
   starts_at: "Inizio", ends_at: "Fine", venue_name: "Luogo", image_url: "URL immagine", ticket_url: "URL biglietti",
   price_label: "Prezzo", sponsored: "Sponsorizzato", translations: "Traduzioni", valid_from: "Valida dal", valid_to: "Valida fino al",
   redemptions: "Utilizzi", max_redemptions: "Utilizzi massimi", code: "Codice", active: "Attiva", slug: "Codice URL",
+  discount_label: "Sconto o vantaggio", weekdays: "Giorni di validità", review_status: "Stato di approvazione", ended_at: "Terminata il",
+  starts_on: "Dal", ends_on: "Al", weekday: "Giorno della settimana", reason: "Motivo",
   cover_image: "Copertina", audience: "Pubblico", days: "Giorni", duration_label: "Durata",
 };
-const internalFields = new Set(["id", "activity_id", "keyword_id", "verification_required", "created_by", "created_at"]);
+const internalFields = new Set(["id", "activity_id", "keyword_id", "verification_required", "created_by", "created_at", "partner_request_key"]);
 const verbs = { create: "Creazione", update: "Modifica", delete: "Eliminazione" };
 
 export function AuditDiff({ entry }: { entry: AuditEntry }) {
@@ -41,8 +45,8 @@ export function AuditDiff({ entry }: { entry: AuditEntry }) {
             return <div key={field}>
               <dt className="mb-1 text-sm font-semibold">{label(field, entry.entity)}</dt>
               <dd className={action === "update" ? "grid gap-2 md:grid-cols-2" : ""}>
-                {action !== "create" && <Value field={field} side="Prima" value={action === "update" ? diff.before : value} />}
-                {action !== "delete" && <Value field={field} side="Dopo" value={action === "update" ? diff.after : value} />}
+                {action !== "create" && <Value entity={entry.entity} field={field} side="Prima" value={action === "update" ? diff.before : value} />}
+                {action !== "delete" && <Value entity={entry.entity} field={field} side="Dopo" value={action === "update" ? diff.after : value} />}
               </dd>
             </div>;
           })}
@@ -53,15 +57,27 @@ export function AuditDiff({ entry }: { entry: AuditEntry }) {
 }
 
 function label(field: string, entity: string) {
+  if (entity === "closure" && field === "kind") return "Tipo di limitazione";
   if (entity === "source" && field === "kind") return "Tipo di sorgente";
   return labels[field] ?? field.replaceAll("_", " ");
 }
 
-function Value({ field, side, value }: { field: string; side: "Prima" | "Dopo"; value: unknown }) {
-  const text = value === null || value === undefined || value === "" ? "—"
-    : typeof value === "boolean" ? value ? "Sì" : "No"
-    : field === "amount_cents" && typeof value === "number" ? formatMoney(value)
-    : typeof value === "object" ? JSON.stringify(value, null, 2) : String(value);
+const closureLabels = { closed: "Chiusura", full: "Al completo", weekly: "Chiusura settimanale" };
+const offerReviews = { pending: "In attesa di approvazione", approved: "Approvata", rejected: "Rifiutata" };
+
+function Value({ entity, field, side, value }: { entity: string; field: string; side: "Prima" | "Dopo"; value: unknown }) {
+  let text: string;
+  if (value === null || value === undefined || value === "") text = "—";
+  else if (typeof value === "boolean") text = value ? "Sì" : "No";
+  else if (field === "amount_cents" && typeof value === "number") text = formatMoney(value);
+  else if (entity === "activity" && field === "kind") {
+    const kind = PlaceKindSchema.safeParse(value);
+    text = kind.success ? PLACE_KINDS[kind.data].label.it : String(value);
+  } else if (entity === "closure" && field === "kind") text = closureLabels[value as keyof typeof closureLabels] ?? String(value);
+  else if (field === "review_status") text = offerReviews[value as keyof typeof offerReviews] ?? String(value);
+  else if (field === "weekday" && typeof value === "number") text = WEEKDAYS_IT[value - 1] ?? String(value);
+  else if (field === "weekdays" && Array.isArray(value)) text = value.length ? value.map((day) => WEEKDAYS_IT[day - 1]).join(", ") : "Ogni giorno";
+  else text = typeof value === "object" ? JSON.stringify(value, null, 2) : String(value);
   return (
     <div className={`min-w-0 rounded-lg p-2 text-sm ${side === "Prima" ? "bg-red-50" : "bg-emerald-50"}`}>
       <p className="mb-1 text-xs font-semibold">{side}</p>

@@ -14,6 +14,7 @@ export type AuditEntry = {
   id: string;
   actor_name: string;
   actor_role: "admin" | "editor" | null;
+  actor_partner_id: number | null;
   entity: string;
   entity_id: number;
   source_table: string | null;
@@ -25,8 +26,8 @@ export type AuditEntry = {
 };
 
 const AUDIT_ENTRY_COLUMNS = `l.id::text, COALESCE(l.actor_name, NULLIF(u.name, ''), l.actor_email) AS actor_name,
-  l.actor_role, l.entity, l.entity_id, l.source_table, l.subject_key, l.summary, l.action, l.changes, l.created_at::text`;
-const pending = "l.actor_role = 'editor' AND l.reviewed_at IS NULL";
+  l.actor_role, l.actor_partner_id, l.entity, l.entity_id, l.source_table, l.subject_key, l.summary, l.action, l.changes, l.created_at::text`;
+const pending = "(l.actor_role = 'editor' OR l.actor_partner_id IS NOT NULL) AND l.reviewed_at IS NULL";
 const pageSize = 25;
 
 export const countPendingReview = cache(async () => (
@@ -39,13 +40,16 @@ export async function listPendingReview(before?: string) {
             COALESCE(e.title, o.title, s.name, a.name, i.title, k.keyword,
                      CASE WHEN l.entity = 'category' THEN l.subject_key END) AS subject_name
        FROM admin_audit_log l
-       LEFT JOIN users u ON u.id = l.actor_id
+       LEFT JOIN users u ON l.actor_partner_id IS NULL AND u.id = l.actor_id
        LEFT JOIN activity_payments p ON l.entity = 'payment' AND p.id = l.entity_id
        LEFT JOIN activity_offers o ON l.entity = 'offer' AND o.id = l.entity_id
+       LEFT JOIN activity_closures c ON l.entity = 'closure' AND c.id = l.entity_id
        LEFT JOIN taormina_events e ON l.entity = 'event' AND e.id = l.entity_id
        LEFT JOIN traffic_sources s ON l.entity = 'source' AND s.id = l.entity_id
        LEFT JOIN activities a ON a.id = CASE WHEN l.entity = 'activity' THEN l.entity_id
-                                            WHEN l.entity = 'offer' THEN o.activity_id ELSE p.activity_id END
+                                            WHEN l.entity = 'offer' THEN COALESCE(o.activity_id, (l.changes->>'activity_id')::int)
+                                            WHEN l.entity = 'closure' THEN COALESCE(c.activity_id, (l.changes->>'activity_id')::int)
+                                            ELSE p.activity_id END
        LEFT JOIN itineraries i ON l.entity = 'itinerary' AND i.id = l.entity_id
        LEFT JOIN keywords k ON l.entity = 'keyword' AND k.id = l.entity_id
       WHERE ${pending} AND ($1::bigint IS NULL OR l.id < $1)
@@ -57,7 +61,7 @@ export async function listPendingReview(before?: string) {
 
 export async function activityHistory(id: number, before?: string) {
   const entries = await query<AuditEntry>(
-    `SELECT ${AUDIT_ENTRY_COLUMNS} FROM admin_audit_log l LEFT JOIN users u ON u.id = l.actor_id
+    `SELECT ${AUDIT_ENTRY_COLUMNS} FROM admin_audit_log l LEFT JOIN users u ON l.actor_partner_id IS NULL AND u.id = l.actor_id
       WHERE l.entity = 'activity' AND l.entity_id = $1 AND ($2::bigint IS NULL OR l.id < $2)
       ORDER BY l.id DESC LIMIT $3`,
     [id, before ?? null, pageSize + 1],
@@ -73,7 +77,7 @@ export async function activityAuthorship(id: number) {
             (l.action = 'create' AND l.source_table = 'activities' AND l.actor_role = 'editor'
               AND l.review_decision IS NOT DISTINCT FROM 'undo') AS archived,
             COALESCE(l.actor_name, NULLIF(u.name, ''), l.actor_email) AS name, l.created_at::text AS date
-       FROM admin_audit_log l LEFT JOIN users u ON u.id = l.actor_id
+       FROM admin_audit_log l LEFT JOIN users u ON l.actor_partner_id IS NULL AND u.id = l.actor_id
       WHERE l.entity = 'activity' AND l.entity_id = $1
       ORDER BY moment, l.id DESC`,
     [id],
@@ -107,7 +111,7 @@ const restorationRules: Record<string, { fields: string[]; where: string }> = {
     where: "target.id = $1 AND $2::text IS NULL",
   },
   activity_offers: {
-    fields: ["title", "description", "code", "valid_from", "valid_to", "max_redemptions", "active", "translations"],
+    fields: ["title", "description", "code", "valid_from", "valid_to", "max_redemptions", "active", "translations", "discount_label", "weekdays"],
     where: "target.id = $1 AND $2::text IS NULL",
   },
   keywords: {
@@ -157,6 +161,7 @@ function isNewTranslation(entry: AuditEntry): entry is AuditEntry & { source_tab
 const editorialCreations = {
   taormina_events: "",
   activity_offers: "AND target.redemptions = 0",
+  activity_closures: "",
   traffic_sources: "AND NOT EXISTS (SELECT 1 FROM conversations WHERE source = target.slug)",
 };
 
@@ -173,6 +178,10 @@ async function undoEditorialCreation(tx: Tx, entry: AuditEntry & { source_table:
     [entry.entity_id, JSON.stringify(entry.changes)],
   );
   if (!rows.length) throw new ReviewError("L’elemento è stato modificato, rimosso o già utilizzato.");
+}
+
+export function isPartnerOffer(entry: AuditEntry) {
+  return entry.actor_partner_id !== null && entry.source_table === "activity_offers" && entry.action === "create";
 }
 
 export function canUndo(entry: AuditEntry) {
@@ -323,7 +332,13 @@ export async function reviewChanges(actor: StaffSession, ids: string[], decision
     const reviewed: string[] = [];
     for (const entry of entries) {
       if (bulk && entry.entity === "payment") continue;
-      if (decision === "approve") {
+      if (isPartnerOffer(entry)) {
+        await tx.query(
+          `UPDATE activity_offers SET review_status = $2, active = active AND $2 = 'approved', updated_at = now()
+            WHERE id = $1 AND review_status = 'pending'`,
+          [entry.entity_id, decision === "approve" ? "approved" : "rejected"],
+        );
+      } else if (decision === "approve") {
         if (isNewActivity(entry)) {
           if (!await canPublishActivity(tx, entry.entity_id)) {
             if (bulk) continue;

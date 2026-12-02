@@ -1,3 +1,5 @@
+import type { Availability } from "./availability";
+
 export const LANGUAGES = ["it", "en", "fr", "es", "de"] as const;
 export type Lang = (typeof LANGUAGES)[number];
 
@@ -498,4 +500,65 @@ export const BOOKING: Record<Lang, BookingCopy> = {
     invalid: "Bitte prüfe deine Angaben und die Einwilligung.", unavailable: "Dieser Betrieb nimmt keine Reservierungsanfragen an.",
     limited: "Zu viele Anfragen. Versuche es in ein paar Minuten erneut.", error: "Die Anfrage konnte nicht gesendet werden. Bitte versuche es erneut.",
   },
+};
+
+type BookingRestriction = "closed" | "full" | "partySize" | "bookingTime" | "notice";
+export const BOOKING_RESTRICTIONS: Record<Lang, Record<BookingRestriction, string>> = {
+  it: {
+    closed: "L’attività è chiusa nella data scelta. Seleziona un altro giorno.",
+    full: "L’attività è al completo nella data scelta. Seleziona un altro giorno.",
+    partySize: "Il numero di persone supera il massimo accettato dall’attività.",
+    bookingTime: "L’orario scelto è fuori dalla fascia prenotabile.",
+    notice: "La richiesta non rispetta il preavviso minimo dell’attività.",
+  },
+  en: {
+    closed: "This place is closed on the selected date. Choose another day.",
+    full: "This place is fully booked on the selected date. Choose another day.",
+    partySize: "Your group is larger than this place can accept.",
+    bookingTime: "The selected time is outside this place’s booking hours.",
+    notice: "This request falls short of the minimum advance notice.",
+  },
+  fr: {
+    closed: "Cet établissement est fermé à la date choisie. Sélectionnez un autre jour.",
+    full: "Cet établissement est complet à la date choisie. Sélectionnez un autre jour.",
+    partySize: "Votre groupe dépasse la taille maximale acceptée par cet établissement.",
+    bookingTime: "L’heure choisie est en dehors des créneaux réservables.",
+    notice: "Cette demande ne respecte pas le délai minimum de réservation.",
+  },
+  es: {
+    closed: "El establecimiento está cerrado en la fecha elegida. Selecciona otro día.",
+    full: "El establecimiento está completo en la fecha elegida. Selecciona otro día.",
+    partySize: "El grupo supera el tamaño máximo admitido por el establecimiento.",
+    bookingTime: "La hora elegida queda fuera del horario de reservas.",
+    notice: "La solicitud no cumple la antelación mínima exigida.",
+  },
+  de: {
+    closed: "Dieser Ort ist am gewählten Datum geschlossen. Wähle einen anderen Tag.",
+    full: "Dieser Ort ist am gewählten Datum ausgebucht. Wähle einen anderen Tag.",
+    partySize: "Deine Gruppe überschreitet die zulässige Gruppengröße.",
+    bookingTime: "Die gewählte Uhrzeit liegt außerhalb der Buchungszeiten.",
+    notice: "Die Anfrage unterschreitet die erforderliche Vorlaufzeit.",
+  },
+};
+
+const AVAILABILITY_BADGES: Record<Lang, { closed: string; full: string }> = {
+  it: { closed: "Chiuso oggi", full: "Completo stasera" },
+  en: { closed: "Closed today", full: "Fully booked tonight" },
+  fr: { closed: "Fermé aujourd’hui", full: "Complet ce soir" },
+  es: { closed: "Cerrado hoy", full: "Completo esta noche" },
+  de: { closed: "Heute geschlossen", full: "Heute Abend ausgebucht" },
+};
+
+export function availabilityLabel(availability: Availability | undefined, lang: Lang) {
+  if (!availability || availability.status === "open") return null;
+  const label = AVAILABILITY_BADGES[lang][availability.status];
+  return availability.status === "closed" && availability.reason ? `${label} · ${availability.reason}` : label;
+}
+
+export const OFFER_REMAINING: Record<Lang, (count: number) => string> = {
+  it: (n) => n === 1 ? "1 utilizzo rimanente" : `${n} utilizzi rimanenti`,
+  en: (n) => n === 1 ? "1 use left" : `${n} uses left`,
+  fr: (n) => n === 1 ? "1 utilisation restante" : `${n} utilisations restantes`,
+  es: (n) => n === 1 ? "1 uso restante" : `${n} usos restantes`,
+  de: (n) => n === 1 ? "1 Einlösung verfügbar" : `${n} Einlösungen verfügbar`,
 };

@@ -16,7 +16,7 @@ export async function saveOfferAction(activityId: number, id: number | null, _pr
     const description = form.get(`translations.${lang}.description`) ?? "";
     return title || description ? [[lang, { title, description }]] : [];
   }));
-  const parsed = OfferInput.safeParse({ ...Object.fromEntries(form), translations }, italianValidation);
+  const parsed = OfferInput.safeParse({ ...Object.fromEntries(form), weekdays: form.getAll("weekdays"), translations }, italianValidation);
   if (!parsed.success) return invalid(parsed.error);
   try {
     if (!await saveOffer(...ids, parsed.data, actor)) {

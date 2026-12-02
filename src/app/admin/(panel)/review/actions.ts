@@ -57,6 +57,7 @@ async function runReview(change: () => Promise<string>): Promise<ActionState> {
   try {
     const message = await change();
     revalidatePath("/admin", "layout");
+    revalidatePath("/partner");
     return { ok: true, message };
   } catch (error) {
     if (error instanceof ReviewError) return { ok: false, message: error.message };

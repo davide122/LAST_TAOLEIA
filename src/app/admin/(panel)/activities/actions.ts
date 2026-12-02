@@ -1,5 +1,6 @@
 "use server";
 
+import { applyPlaceKinds } from "@/server/admin/classification";
 import { z } from "zod";
 import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -212,4 +213,20 @@ export async function bulkTranslateActivityAction(id: number, language: string):
     console.error("[admin] bulk translation", err);
     return { ok: false, message: "Traduzione non riuscita." };
   }
+}
+
+export async function classifyActivitiesAction(version: string): Promise<ActionState> {
+  const actor = await requireAdminAction("admin");
+  const parsed = z.string().regex(/^[a-f0-9]{64}$/).safeParse(version);
+  if (!parsed.success) return { ok: false, message: "Anteprima non valida." };
+  let count: number | null;
+  try {
+    count = await applyPlaceKinds(actor, parsed.data);
+  } catch (error) {
+    console.error("[admin] classify activities", error);
+    return { ok: false, message: "Impossibile applicare la classificazione." };
+  }
+  revalidatePath("/admin/activities");
+  if (count === null) return { ok: false, message: "Le attività sono cambiate. Verifica la nuova anteprima prima di confermare." };
+  redirect(`/admin/activities?classificate=${count}`);
 }

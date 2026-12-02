@@ -1,3 +1,6 @@
+import { AvailabilityPanel } from "@/features/admin/AvailabilityPanel";
+import { availabilityOn, listClosures } from "@/server/availability/repository";
+import { removeActivityAvailabilityAction, saveActivityAvailabilityAction } from "../availability-actions";
 import { listActivityOffers } from "@/server/admin/offers";
 import { OffersPanel } from "../OffersPanel";
 import { listPartnerAccounts } from "@/server/partner/accounts";
@@ -25,7 +28,7 @@ import { deleteActivityAction, duplicateActivityAction, saveActivityAction } fro
 
 const sections = [
   ["info", "Info"], ["contenuti", "Contenuti"], ["dettagli", "Dettagli pratici"], ["immagini", "Immagini"],
-  ["traduzioni", "Traduzioni"], ["offerte-esclusive", "Offerte esclusive"], ["cronologia", "Cronologia"], ["sponsorizzazione", "Sponsorizzazione"], ["statistiche", "Statistiche"], ["account-partner", "Account partner"],
+  ["traduzioni", "Traduzioni"], ["disponibilita", "Disponibilità"], ["offerte-esclusive", "Offerte esclusive"], ["cronologia", "Cronologia"], ["sponsorizzazione", "Sponsorizzazione"], ["statistiche", "Statistiche"], ["account-partner", "Account partner"],
 ];
 
 export default async function EditActivityPage({ params, searchParams }: PageProps<"/admin/activities/[id]">) {
@@ -35,11 +38,11 @@ export default async function EditActivityPage({ params, searchParams }: PagePro
   const today = dateInRome();
   const sp = await searchParams;
   const before = AuditId.safeParse(sp.cronologiaPrima).data;
-  const [activity, translations, categories, stats, sponsorship, accounts, authorship, history, offers] = await Promise.all([
+  const [activity, translations, categories, stats, sponsorship, accounts, authorship, history, offers, closures, availability] = await Promise.all([
     getActivity(id), getTranslations(id), listCategories(), getActivityStats(id, today),
     role === "admin" ? getActivitySponsorship(id, today) : null,
     role === "admin" ? listPartnerAccounts(id) : null, activityAuthorship(id),
-    role === "admin" ? activityHistory(id, before) : null, listActivityOffers(id),
+    role === "admin" ? activityHistory(id, before) : null, listActivityOffers(id), listClosures(id, today), availabilityOn([id], today),
   ]);
   if (!activity) notFound();
 
@@ -85,6 +88,8 @@ export default async function EditActivityPage({ params, searchParams }: PagePro
           </Panel>
         </div>}
         <div id="traduzioni" className="scroll-mt-4"><TranslationsPanel activityId={id} kind={activity.kind} translations={translations} /></div>
+        <AvailabilityPanel closures={closures} today={today} availability={availability.get(id) ?? { status: "open" }}
+          save={saveActivityAvailabilityAction.bind(null, id)} remove={removeActivityAvailabilityAction.bind(null, id)} />
         <OffersPanel activityId={id} offers={offers} canDelete={role === "admin"} />
         {history && <ActivityHistory activityId={id} history={history} older={Boolean(before)} />}
         {sponsorship && <SponsorshipPanel activityId={id} today={today} data={sponsorship} />}

@@ -227,7 +227,7 @@ async function executeTool(call: FunctionCall, lang: Lang, callbacks: AgentCallb
     if (result.status === "found") {
       callbacks.onCard(result.card);
       // The model only needs to know what opened, not the whole card.
-      return { status: "found", id: result.card.id, name: result.card.name, category: result.card.category };
+      return { status: "found", id: result.card.id, name: result.card.name, category: result.card.category, availability: result.card.availability };
     }
     if ("options" in result) callbacks.onSuggestions?.(result.options);
     return result;

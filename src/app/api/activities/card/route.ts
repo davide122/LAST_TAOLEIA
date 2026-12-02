@@ -11,7 +11,7 @@ export async function GET(req: Request) {
   try {
     const card = await getActivityCardById(id, toLang(url.searchParams.get("lang")));
     if (!card) return Response.json({ error: "not_found" }, { status: 404 });
-    return Response.json({ card }, { headers: { "Cache-Control": "public, max-age=60, s-maxage=300" } });
+    return Response.json({ card }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     console.error("[card]", err);
     return Response.json({ error: "unavailable" }, { status: 500 });

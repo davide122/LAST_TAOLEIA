@@ -1,3 +1,4 @@
+import type { Availability } from "./availability";
 import type { Lang } from "./i18n";
 import type { PlaceKind } from "./place-kinds";
 
@@ -22,9 +23,10 @@ export type ActivityCard = {
   images: { url: string; alt: string | null }[];
   lang: Lang;
   partner?: boolean;
+  availability?: Availability;
   facts?: { label: string; value: string }[];
   /** Exclusive Taoleia offers: a code the visitor shows at the venue. */
-  exclusiveOffers?: { title: string; description: string | null; code: string; validTo: string }[];
+  exclusiveOffers?: { title: string; description: string | null; code: string; validTo: string; discountLabel?: string; remaining?: number }[];
 };
 
 export type MapPoint = {
