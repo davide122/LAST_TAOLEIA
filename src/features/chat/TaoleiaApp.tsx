@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { isLang, NEWSLETTER, STRINGS, type Lang } from "@/lib/i18n";
+import { DEFAULT_LANG, isLang, NEWSLETTER, STRINGS, type Lang } from "@/lib/i18n";
 import { ServiceWorker, useOnline } from "../pwa/ServiceWorker";
 import { useLocalSetting } from "@/lib/use-local-setting";
 import { ActivityCardView } from "./ActivityCardView";
@@ -42,7 +42,7 @@ const KIOSK_IDLE_MS = 90_000;
  */
 export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?: string } = {}) {
   const [storedLang, setStoredLang] = useLocalSetting(LANG_KEY);
-  const lang: Lang = isLang(storedLang) ? storedLang : "it";
+  const lang: Lang = isLang(storedLang) ? storedLang : DEFAULT_LANG;
   // undefined = still hydrating; null = first visit, ask for a language.
   const needsLanguage = storedLang === null || (storedLang !== undefined && !isLang(storedLang));
   const [tab, setTab] = useState<Tab>("chat");
@@ -70,18 +70,45 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
   // Attribute this visit to the QR code or totem that brought it.
   useEffect(() => captureSource(source), [source]);
 
-  // A booking link sent on WhatsApp (/?book=<id>&lang=..): open that place's booking form.
+  // Apply the link language before sending a question or opening a booking form.
+  const linkLanguageApplied = useRef(false);
   const bookingOpened = useRef(false);
+  const { busy, send: sendChat, showBooking } = chat;
   useEffect(() => {
-    if (bookingOpened.current || storedLang === undefined) return;
-    const params = new URLSearchParams(window.location.search);
-    const id = Number(params.get("book"));
-    if (!Number.isInteger(id) || id <= 0) return;
-    bookingOpened.current = true;
-    const linkLang = params.get("lang");
-    if (isLang(linkLang) && linkLang !== lang) setStoredLang(linkLang);
-    void chat.showBooking(id, isLang(linkLang) ? linkLang : lang);
-  }, [storedLang, lang, chat, setStoredLang]);
+    if (storedLang === undefined) return;
+
+    const url = new URL(window.location.href);
+    const linkLang = url.searchParams.get("lang");
+    const id = Number(url.searchParams.get("book"));
+    const hasBooking = Number.isInteger(id) && id > 0;
+    if (!linkLanguageApplied.current && (!kiosk || hasBooking) && isLang(linkLang)) {
+      if (storedLang !== linkLang) {
+        setStoredLang(linkLang);
+        return;
+      }
+      linkLanguageApplied.current = true;
+    }
+
+    // Keep WhatsApp booking links working alongside question links.
+    if (hasBooking && !bookingOpened.current) {
+      bookingOpened.current = true;
+      void showBooking(id, lang);
+    }
+
+    if (kiosk || !url.searchParams.has("q")) return;
+    const question = url.searchParams.get("q")?.trim().slice(0, 1000);
+    if (question) {
+      if (!online || busy) return;
+      if (!isLang(storedLang)) {
+        setStoredLang(lang);
+        return;
+      }
+      void sendChat(question);
+    }
+    // Replace the current history entry so refresh and Back cannot replay the question.
+    url.searchParams.delete("q");
+    window.history.replaceState(null, "", url);
+  }, [storedLang, lang, kiosk, online, busy, sendChat, showBooking, setStoredLang]);
 
   // Totem: start over for the next guest after a period without touches.
   // Live state is read through refs so the timer is created once, not on every render.
