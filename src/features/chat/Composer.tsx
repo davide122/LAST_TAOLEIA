@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { STRINGS, type Lang } from "@/lib/i18n";
 import { useSpeechInput } from "./useSpeechInput";
 
@@ -9,26 +9,45 @@ export function Composer({
   busy,
   onSend,
   onListenStart,
+  replying,
 }: {
   lang: Lang;
   busy: boolean;
+  /** True while Taoleia is still answering (thinking or speaking). */
+  replying: boolean;
   onSend: (text: string) => void;
   onListenStart: () => void;
 }) {
   const t = STRINGS[lang];
   const [text, setText] = useState("");
+  // Conversation mode: once the visitor speaks, the mic reopens after each spoken reply,
+  // until they tap the mic, type instead, or stay silent for a turn.
+  const conversation = useRef(false);
   const speech = useSpeechInput({
     lang,
     onInterim: setText,
     onFinal: (final) => {
       setText("");
+      conversation.current = true;
       onSend(final);
     },
+    onSilence: () => {
+      conversation.current = false;
+    },
   });
+
+  const { start: listen, listening } = speech;
+  const wasReplying = useRef(replying);
+  useEffect(() => {
+    const finished = wasReplying.current && !replying;
+    wasReplying.current = replying;
+    if (finished && conversation.current && !listening) listen();
+  }, [replying, listening, listen]);
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!text.trim() || busy) return;
+    conversation.current = false;
     onSend(text);
     setText("");
   };
@@ -39,8 +58,10 @@ export function Composer({
         <button
           type="button"
           onClick={() => {
-            if (speech.listening) speech.stop();
-            else {
+            if (speech.listening) {
+              conversation.current = false;
+              speech.stop();
+            } else {
               onListenStart();
               speech.start();
             }

@@ -330,7 +330,7 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
       <footer className={tab === "chat"
         ? "mx-auto w-full max-w-2xl space-y-3 px-4 pb-[max(env(safe-area-inset-bottom),1rem)] pt-2"
         : "taoleia-map-footer px-3 pb-[max(env(safe-area-inset-bottom),0.5rem)] pt-2"}>
-        {tab === "chat" && <Composer lang={lang} busy={chat.busy} onSend={send} onListenStart={voice.stop} />}
+        {tab === "chat" && <Composer lang={lang} busy={chat.busy} replying={chat.busy || voice.active} onSend={send} onListenStart={voice.stop} />}
         <nav className="mx-auto flex max-w-2xl justify-center gap-1 rounded-full bg-lagoon-950/60 p-1 ring-1 ring-sand-50/10" aria-label="Taoleia">
           {(["chat", "map"] as const).map((id) => (
             <button

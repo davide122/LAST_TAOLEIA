@@ -86,6 +86,8 @@ export function useVoice() {
   const [stored, setStored] = useLocalSetting(STORAGE_KEY);
   const enabled = stored !== "off";
   const [speaking, setSpeaking] = useState(false);
+  // True from the moment a reply is queued for speech until its last word: covers the fetch gaps where `speaking` is false.
+  const [active, setActive] = useState(false);
   const [loadingKey, setLoadingKey] = useState<string | null>(null);
   const [activeKey, setActiveKey] = useState<string | null>(null);
   const urlRef = useRef<string | null>(null);
@@ -103,6 +105,7 @@ export function useVoice() {
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
     urlRef.current = null;
     setSpeaking(false);
+    setActive(false);
     setActiveKey(null);
     setLoadingKey(null);
   }, []);
@@ -120,6 +123,7 @@ export function useVoice() {
 
       const controller = new AbortController();
       requestRef.current = controller;
+      setActive(true);
       setLoadingKey(key);
       // The analyser is only created inside a real tap (see the effect below); here we just wake it.
       if (audioContext?.state === "suspended") await audioContext.resume().catch(() => {});
@@ -147,6 +151,7 @@ export function useVoice() {
         audio.onplay = () => setSpeaking(true);
         audio.onended = audio.onerror = () => {
           setSpeaking(false);
+          setActive(false);
           setActiveKey(null);
         };
         setActiveKey(key);
@@ -154,6 +159,7 @@ export function useVoice() {
       } catch (err) {
         if (!controller.signal.aborted) console.warn("[voice]", err);
         setSpeaking(false);
+        setActive(false);
         setActiveKey(null);
       } finally {
         if (requestRef.current === controller) requestRef.current = null;
@@ -175,6 +181,7 @@ export function useVoice() {
       stop();
       const controller = new AbortController();
       requestRef.current = controller;
+      setActive(true);
       const pending: Promise<{ audio: string; alignment: Alignment | null } | null>[] = [];
       let closed = false;
       let playing = false;
@@ -213,7 +220,10 @@ export function useVoice() {
           if (data && !controller.signal.aborted) await playOne(data);
         }
         playing = false;
-        if (!controller.signal.aborted) setSpeaking(false);
+        if (!controller.signal.aborted) {
+          setSpeaking(false);
+          setActive(false);
+        }
         if (requestRef.current === controller) requestRef.current = null;
       };
 
@@ -228,6 +238,7 @@ export function useVoice() {
         },
         end() {
           closed = true;
+          if (!playing && !controller.signal.aborted) setActive(false);
           wake?.();
           wake = null;
         },
@@ -255,5 +266,5 @@ export function useVoice() {
     };
   }, []);
 
-  return { enabled, speaking, loadingKey, activeKey, speak, startStream, stop, toggle };
+  return { enabled, speaking, active, loadingKey, activeKey, speak, startStream, stop, toggle };
 }

@@ -25,7 +25,7 @@ function getCtor(): RecognitionCtor | null {
 }
 
 /** Push-to-talk dictation. Shows live text while speaking and sends the final phrase. */
-export function useSpeechInput(opts: { lang: Lang; onInterim: (t: string) => void; onFinal: (t: string) => void }) {
+export function useSpeechInput(opts: { lang: Lang; onInterim: (t: string) => void; onFinal: (t: string) => void; onSilence?: () => void }) {
   const isClient = useIsClient();
   const supported = isClient && getCtor() !== null;
   const [listening, setListening] = useState(false);
@@ -62,6 +62,7 @@ export function useSpeechInput(opts: { lang: Lang; onInterim: (t: string) => voi
       setListening(false);
       recRef.current = null;
       if (finalText.trim()) optsRef.current.onFinal(finalText.trim());
+      else optsRef.current.onSilence?.();
     };
     recRef.current = rec;
     setListening(true);
