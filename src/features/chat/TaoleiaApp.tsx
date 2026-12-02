@@ -20,7 +20,10 @@ import { textFingerprint } from "@/lib/hash";
 import type { ActivityCard } from "@/lib/types";
 
 // Leaflet touches `window`, so the map only ever renders in the browser.
-const MapView = dynamic(() => import("../map/MapView"), { ssr: false });
+const MapView = dynamic(() => import("../map/MapView"), {
+  ssr: false,
+  loading: () => <div className="h-full bg-sand-100" aria-busy="true" />,
+});
 
 const LANG_KEY = "taoleia.lang";
 type Tab = "chat" | "map";
@@ -168,7 +171,7 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
   const conversationStarted = chat.messages.some((m) => m.role === "user");
 
   return (
-    <div className="relative h-dvh overflow-hidden lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,36rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,40rem)]">
+    <div className="taoleia-visitor relative h-dvh overflow-hidden" data-tab={tab} data-conversation={conversationStarted}>
       {/* Background: Taormina, softly blurred under a lagoon gradient. */}
       <div aria-hidden className="absolute inset-0 -z-10">
         {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -176,55 +179,55 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
         <div className="absolute inset-0 bg-gradient-to-b from-lagoon-950/60 via-lagoon-900/80 to-lagoon-950" />
       </div>
 
-      {/* Taoleia's stage: she is the protagonist and never shrinks to an icon. */}
-      <section
-        aria-label="Taoleia"
-        className={`relative px-3 pt-[max(env(safe-area-inset-top),0.75rem)] transition-[height] duration-500 ease-out lg:h-dvh lg:p-6 ${
-          conversationStarted || tab === "map" ? "h-[40dvh]" : "h-[52dvh]"
-        }`}
-      >
-        <Avatar speaking={voice.speaking} thinking={chat.busy} />
+      <section aria-label="Taoleia" className="taoleia-stage relative min-h-0 min-w-0">
+        {tab === "chat" && (
+          <div className="taoleia-stage-portrait h-full px-3 pt-[max(env(safe-area-inset-top),0.75rem)] lg:p-6">
+            <Avatar speaking={voice.speaking} thinking={chat.busy} />
+          </div>
+        )}
 
-        <header className="absolute inset-x-3 top-[max(env(safe-area-inset-top),0.75rem)] flex items-start justify-between gap-3 rounded-t-[2rem] bg-gradient-to-b from-lagoon-950/70 to-transparent px-4 pb-8 pt-4 lg:inset-x-6 lg:top-6">
-        <div>
-          <p className="font-display text-2xl leading-none drop-shadow">Taoleia</p>
-          <p className="text-xs text-sand-100/80 drop-shadow">That&apos;s Taormina</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={voice.toggle}
-            aria-pressed={voice.enabled}
-            aria-label={voice.enabled ? t.voiceOn : t.voiceOff}
-            title={voice.enabled ? t.voiceOn : t.voiceOff}
-            className="grid size-10 place-items-center rounded-full bg-sand-50/10 ring-1 ring-sand-50/15 transition hover:bg-sand-50/20"
-          >
-            <svg viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2" aria-hidden>
-              <path d="M11 5 6 9H3v6h3l5 4z" strokeLinejoin="round" />
-              {voice.enabled ? (
-                <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" strokeLinecap="round" />
-              ) : (
-                <path d="m16 9 6 6m0-6-6 6" strokeLinecap="round" />
-              )}
-            </svg>
-          </button>
-          <LanguageSelect lang={lang} onChange={changeLanguage} />
-        </div>
+        <header className="taoleia-header absolute flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <div className="taoleia-header-portrait overflow-hidden rounded-full ring-1 ring-sand-100/25" aria-hidden>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/taoleia-rest.webp" alt="" className="size-full object-cover" />
+            </div>
+            <div>
+              <p className="font-display text-2xl leading-none drop-shadow">Taoleia</p>
+              <p className="text-xs text-sand-100/80 drop-shadow">That&apos;s Taormina</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={voice.toggle}
+              aria-pressed={voice.enabled}
+              aria-label={voice.enabled ? t.voiceOn : t.voiceOff}
+              title={voice.enabled ? t.voiceOn : t.voiceOff}
+              className="grid size-10 place-items-center rounded-full bg-sand-50/10 ring-1 ring-sand-50/15 transition hover:bg-sand-50/20"
+            >
+              <svg viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2" aria-hidden>
+                <path d="M11 5 6 9H3v6h3l5 4z" strokeLinejoin="round" />
+                {voice.enabled ? (
+                  <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" strokeLinecap="round" />
+                ) : (
+                  <path d="m16 9 6 6m0-6-6 6" strokeLinecap="round" />
+                )}
+              </svg>
+            </button>
+            <LanguageSelect lang={lang} onChange={changeLanguage} />
+          </div>
         </header>
       </section>
 
-      <div
-        className={`flex min-h-0 flex-col transition-[height] duration-500 ease-out lg:h-dvh lg:pt-6 ${
-          conversationStarted || tab === "map" ? "h-[60dvh]" : "h-[48dvh]"
-        }`}
-      >
+      <div className={`flex min-h-0 min-w-0 flex-col ${tab === "chat" ? "lg:pt-6" : ""}`}>
       {!online && (
         <p role="status" className="mx-4 mt-2 rounded-full bg-amber-500/90 px-4 py-1.5 text-center text-sm text-lagoon-950">
           {t.offline}
         </p>
       )}
 
-      <main className="relative mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col px-4 pt-3">
+      <main className={`relative mx-auto flex min-h-0 w-full flex-1 flex-col ${tab === "chat" ? "max-w-2xl px-4 pt-3" : ""}`}>
         {tab === "chat" ? (
           <div className="scrollbar-none min-h-0 flex-1 space-y-3 overflow-y-auto pb-4" aria-live="polite">
             {storedLang !== undefined && !needsLanguage && (
@@ -320,15 +323,15 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
             <div ref={endRef} />
           </div>
         ) : (
-          <div className="min-h-0 flex-1 pb-4">
-            <MapView lang={lang} onAsk={(name) => send(name)} />
-          </div>
+          <MapView lang={lang} onAsk={send} />
         )}
       </main>
 
-      <footer className="mx-auto w-full max-w-2xl space-y-3 px-4 pb-[max(env(safe-area-inset-bottom),1rem)] pt-2">
+      <footer className={tab === "chat"
+        ? "mx-auto w-full max-w-2xl space-y-3 px-4 pb-[max(env(safe-area-inset-bottom),1rem)] pt-2"
+        : "taoleia-map-footer px-3 pb-[max(env(safe-area-inset-bottom),0.5rem)] pt-2"}>
         {tab === "chat" && <Composer lang={lang} busy={chat.busy} onSend={send} onListenStart={voice.stop} />}
-        <nav className="flex justify-center gap-1 rounded-full bg-lagoon-950/60 p-1 ring-1 ring-sand-50/10" aria-label="Taoleia">
+        <nav className="mx-auto flex max-w-2xl justify-center gap-1 rounded-full bg-lagoon-950/60 p-1 ring-1 ring-sand-50/10" aria-label="Taoleia">
           {(["chat", "map"] as const).map((id) => (
             <button
               key={id}
