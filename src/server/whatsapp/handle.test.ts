@@ -1,32 +1,28 @@
-import http from "node:http";
-import type { AddressInfo } from "node:net";
 import { createHmac } from "node:crypto";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 // A stand-in for Meta's Graph API that records what Taoleia sends.
 const sent: { to: string; type: string; text?: { body: string }; image?: { link: string; caption?: string } }[] = [];
-let graph: http.Server;
 
-beforeAll(async () => {
-  process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
-  graph = http.createServer((req, res) => {
-    let raw = "";
-    req.on("data", (c) => (raw += c));
-    req.on("end", () => {
-      sent.push(JSON.parse(raw));
-      res.writeHead(200, { "Content-Type": "application/json" }).end('{"messages":[{"id":"x"}]}');
-    });
-  });
-  await new Promise<void>((r) => graph.listen(0, "127.0.0.1", r));
-  Object.assign(process.env, {
-    WHATSAPP_ACCESS_TOKEN: "test-token",
-    WHATSAPP_PHONE_NUMBER_ID: "123",
-    WHATSAPP_APP_SECRET: "test-app-secret",
-    WHATSAPP_VERIFY_TOKEN: "verify-me",
-    WHATSAPP_GRAPH_BASE: `http://127.0.0.1:${(graph.address() as AddressInfo).port}`,
-  });
+beforeAll(() => {
+  vi.stubEnv("WHATSAPP_ACCESS_TOKEN", "test-token");
+  vi.stubEnv("WHATSAPP_PHONE_NUMBER_ID", "123");
+  vi.stubEnv("WHATSAPP_APP_SECRET", "test-app-secret");
+  vi.stubEnv("WHATSAPP_VERIFY_TOKEN", "verify-me");
+  vi.stubEnv("WHATSAPP_GRAPH_BASE", "https://graph.example.test");
+  vi.stubEnv("WHATSAPP_GRAPH_VERSION", "v21.0");
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    if (url !== "https://graph.example.test/v21.0/123/messages" || init?.method !== "POST") {
+      throw new Error(`Unexpected fetch in WhatsApp test: ${url}`);
+    }
+    sent.push(JSON.parse(String(init.body)));
+    return Response.json({ messages: [{ id: "x" }] });
+  }));
 });
-afterAll(() => graph?.close());
+afterAll(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 describe("WhatsApp channel", () => {
   it("answers Meta's verification only with the right token", async () => {

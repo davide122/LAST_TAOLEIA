@@ -4,7 +4,7 @@ import { AuditFilters, listAudit } from "@/server/admin/audit";
 import { AuditDiff } from "@/features/admin/AuditDiff";
 import { Badge, EmptyState, formatDate, inputClass, PageHeader } from "@/features/admin/ui";
 
-const entities = { activity: "Attività", payment: "Pagamento", itinerary: "Itinerario", keyword: "Parola chiave", category: "Categoria", admin: "Account", partner_user: "Account partner", event: "Evento", offer: "Offerta", source: "Sorgente QR", feed: "Fonte notizie" };
+const entities = { activity: "Attività", payment: "Pagamento", itinerary: "Itinerario", keyword: "Parola chiave", category: "Categoria", admin: "Account", partner_user: "Account partner", event: "Evento", offer: "Offerta", source: "Sorgente QR", feed: "Fonte notizie", closure: "Chiusura" };
 const actions = { create: "Creazione", update: "Modifica", delete: "Eliminazione" };
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<Record<string, unknown>> }) {
@@ -44,6 +44,10 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
               <div>
                 <p className="font-semibold">{entities[row.entity as keyof typeof entities]} {row.entity_id > 0 ? `#${row.entity_id}` : row.subject_key}</p>
                 <p className="break-all">{row.actor_name} · {formatDate(row.created_at)}</p>
+                {row.actor_partner_id !== null && <Badge tone={row.reviewed_at ? "neutral" : "warn"}>
+                  {row.review_decision === "undo" ? "Partner · rifiutata" : row.review_decision === "approve" ? "Partner · approvata" :
+                    row.reviewed_at ? "Partner" : "Partner · da controllare"}
+                </Badge>}
                 {row.actor_role === "editor" && <Badge tone={row.reviewed_at ? "neutral" : "warn"}>
                   {row.review_decision === "undo" ? "Staff · annullata" : row.reviewed_at ? "Staff · approvata" : "Staff · da controllare"}
                 </Badge>}

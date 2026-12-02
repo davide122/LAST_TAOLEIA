@@ -11,7 +11,15 @@ export function PlaceAttributesFields({ kind, values, onChange, error }: {
   error: (key: string) => string | undefined;
 }) {
   return Object.entries(fieldsForKind(kind)).map(([key, field]) => {
-    if ((key === "booking_email" || key === "booking_phone") && values.reservable !== true) return null;
+    if (key === "reservable") {
+      return <div key={key} className="sm:col-span-2">
+        <label className="flex items-center gap-2 text-sm font-medium">
+          <input type="checkbox" checked={values.reservable === true} onChange={(e) => onChange(key, e.target.checked)} />
+          Prenotazioni da Taoleia attive
+        </label>
+      </div>;
+    }
+    if (key.startsWith("booking_") && values.reservable !== true) return null;
     const value = values[key];
     const label = field.label.it;
     const fieldError = error(`attributes.${key}`);

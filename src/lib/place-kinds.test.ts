@@ -8,7 +8,7 @@ it("classifies every place kind and keeps beach clubs commercial, including the 
     expect(isCommercialPlace(kind as PlaceKind)).toBe(definition.commercial);
   }
   expect(grouped.commercial.sort()).toEqual(["bar", "beach_club", "hotel", "other_business", "restaurant", "shop", "tour", "wellness"]);
-  expect(grouped.public.sort()).toEqual(["beach", "church", "event", "monument", "museum", "park", "viewpoint"]);
+  expect(grouped.public.sort()).toEqual(["beach", "church", "editorial", "event", "monument", "museum", "park", "viewpoint"]);
   expect(isCommercialPlace("beach", { beach_type: "lido" })).toBe(true);
   expect(isCommercialPlace("beach", { beach_type: "free" })).toBe(false);
   expect(isCommercialPlace(null)).toBe(false);

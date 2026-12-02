@@ -1,9 +1,17 @@
+import { WEEKDAYS_IT } from "@/lib/availability";
+import { OFFER_REMAINING } from "@/lib/i18n";
+import { ActionButton } from "@/features/admin/forms";
+import { OfferStatus } from "@/features/admin/OfferStatus";
+import { OfferCreation } from "@/features/partner/OfferCreation";
+import { AvailabilityPanel } from "@/features/admin/AvailabilityPanel";
+import { availabilityOn, listClosures } from "@/server/availability/repository";
+import { changePartnerOfferAction, removePartnerAvailabilityAction, savePartnerAvailabilityAction } from "./actions";
 import { randomUUID } from "node:crypto";
 import { PartnerOfferRedemption } from "@/features/partner/OfferRedemption";
 import { listPartnerOffers } from "@/server/partner/offers";
 import { notFound } from "next/navigation";
 import { z } from "zod";
-import { ButtonLink, formatCalendarDate, formatDate, formatMoney, Panel } from "@/features/admin/ui";
+import { ButtonLink, formatCalendarDate, formatMoney, Panel } from "@/features/admin/ui";
 import { BookingList } from "@/features/partner/BookingList";
 import { PartnerLogout } from "@/features/partner/Logout";
 import { WeeklyOpens } from "@/features/partner/WeeklyOpens";
@@ -24,9 +32,10 @@ export default async function PartnerPage({ searchParams }: PageProps<"/partner"
   const period = periodChoice.parse(params.period);
   const filters = BookingFilters.parse(params);
   const today = dateInRome();
-  const [stats, position, questions, sponsorship, settings, bookings, offers] = await Promise.all([
+  const [stats, position, questions, sponsorship, settings, bookings, offers, closures, availability] = await Promise.all([
     getPartnerStats(session, period, today), getPartnerPosition(session, today), getPartnerQuestions(session),
     getPartnerSponsorship(session, today), getPartnerSettings(), listPartnerBookings(session, filters), listPartnerOffers(session),
+    listClosures(session.activityId, today), availabilityOn([session.activityId], today),
   ]);
   if (!sponsorship) notFound();
 
@@ -93,20 +102,39 @@ export default async function PartnerPage({ searchParams }: PageProps<"/partner"
           </Panel>
         </div>
       </div>
+      <AvailabilityPanel closures={closures} today={today} availability={availability.get(session.activityId) ?? { status: "open" }}
+        save={savePartnerAvailabilityAction} remove={removePartnerAvailabilityAction} />
       <BookingList filters={filters} rows={bookings} period={period} />
       <section id="offerte">
         <Panel title="Offerte esclusive">
+          <details className="mb-4 rounded-xl border border-lagoon-900/10 p-4" open={!offers.length || undefined}>
+            <summary className="mb-3 cursor-pointer text-sm font-semibold">Nuova offerta</summary>
+            <OfferCreation />
+          </details>
           {!offers.length && <p className="text-sm text-lagoon-700">Non hai ancora offerte.</p>}
           <ul className="divide-y divide-lagoon-900/10">
             {offers.map((offer) => <li key={offer.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
               <div>
-                <h3 className="font-semibold">{offer.title}</h3>
+                <h3 className="flex flex-wrap items-center gap-2 font-semibold">{offer.title} <OfferStatus offer={offer} /></h3>
+                {offer.discount_label && <p className="text-sm font-medium">{offer.discount_label}</p>}
                 {offer.description && <p className="text-sm">{offer.description}</p>}
-                <p className="text-sm">Codice <strong>{offer.code}</strong> · Dal {formatDate(offer.valid_from)} al {formatDate(offer.valid_to)}</p>
-                <p className="text-sm">{offer.redemptions}{offer.max_redemptions !== null ? ` / ${offer.max_redemptions}` : ""} utilizzi registrati</p>
+                <p className="text-sm">Codice <strong>{offer.code}</strong> · Dal {formatCalendarDate(offer.valid_from.slice(0, 10))} alle {offer.valid_from.slice(11)}
+                  {" "}al {formatCalendarDate(offer.valid_to.slice(0, 10))} alle {offer.valid_to.slice(11)}</p>
+                {offer.weekdays.length > 0 && <p className="text-sm">{offer.weekdays.map((day) => WEEKDAYS_IT[day - 1]).join(", ")}</p>}
+                <p className="text-sm">{offer.redemptions} utilizzi registrati
+                  {offer.remaining !== null && ` · ${OFFER_REMAINING.it(offer.remaining)}`}
+                </p>
               </div>
-              {offer.redeemable ? <PartnerOfferRedemption id={offer.id} key={offer.redemptions} requestKey={randomUUID()} />
-                : <span className="text-sm text-lagoon-700">Non utilizzabile</span>}
+              <div className="flex flex-wrap items-center gap-2">
+                {offer.redeemable && <PartnerOfferRedemption id={offer.id} key={offer.redemptions} requestKey={randomUUID()} />}
+                {!offer.ended && !offer.expired && offer.review_status !== "rejected" && <>
+                  <ActionButton action={changePartnerOfferAction.bind(null, offer.id, offer.active ? "pause" : "resume")}>
+                    {offer.active ? "Metti in pausa" : "Riattiva"}
+                  </ActionButton>
+                  <ActionButton action={changePartnerOfferAction.bind(null, offer.id, "end")} variant="danger"
+                    confirm="Terminare definitivamente questa offerta?">Termina</ActionButton>
+                </>}
+              </div>
             </li>)}
           </ul>
         </Panel>

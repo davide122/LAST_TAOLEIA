@@ -1,5 +1,8 @@
-import { BookingInput } from "@/server/bookings/input";
-import { createBooking } from "@/server/bookings/repository";
+import { z } from "zod";
+import { BOOKING_RESTRICTIONS } from "@/lib/i18n";
+import { EntityId } from "@/server/admin/validation";
+import { BookingDate, BookingInput } from "@/server/bookings/input";
+import { createBooking, getBookingAvailability } from "@/server/bookings/repository";
 import { emailBookingReceived } from "@/server/bookings/email";
 import { clientIp, isSameOrigin, rateLimit } from "@/server/rate-limit";
 
@@ -31,6 +34,17 @@ async function readJson(req: Request): Promise<unknown> {
   }
 }
 
+export async function GET(req: Request) {
+  const params = new URL(req.url).searchParams;
+  const input = z.object({ activityId: z.coerce.number().pipe(EntityId), date: BookingDate })
+    .safeParse(Object.fromEntries(params));
+  const headers = { "Cache-Control": "no-store" };
+  if (!input.success) return Response.json({ error: "invalid" }, { status: 400, headers });
+  const result = await getBookingAvailability(input.data.activityId, input.data.date);
+  return result ? Response.json({ status: result.status }, { headers })
+    : Response.json({ error: "unavailable" }, { status: 404, headers });
+}
+
 export async function POST(req: Request) {
   const origin = req.headers.get("origin");
   const protocol = req.headers.get("x-forwarded-proto") ?? new URL(req.url).protocol.slice(0, -1);
@@ -50,6 +64,11 @@ export async function POST(req: Request) {
     const result = await createBooking(input.data);
     if (result.status === "unavailable") return Response.json({ error: "unavailable" }, { status: 404 });
     if (result.status === "replay") return Response.json({ ok: true });
+    if (result.status !== "created") {
+      return Response.json({
+        error: result.status, message: BOOKING_RESTRICTIONS[input.data.language][result.status],
+      }, { status: 409 });
+    }
     const emailDelivered = await emailBookingReceived(result.booking, result.recipient);
     return Response.json({ ok: true, emailDelivered }, { status: 201 });
   } catch {

@@ -189,7 +189,7 @@ it("localizes available offers and records only owned redemptions within the lim
   const owner = await partner(1, "offer-owner");
   const other = await partner(2, "offer-other");
   const active = await activeOffersFor(1, "en");
-  expect(active).toEqual([{ title: "Two for one", description: "A special offer", code: "SOLE", valid_to: "2099-12-01T17:00:00.000Z" }]);
+  expect(active).toEqual([{ title: "Two for one", description: "A special offer", code: "SOLE", valid_to: "2099-12-01T17:00:00.000Z", discount_label: null, remaining: 2 }]);
   expect(await listPartnerOffers(other)).toEqual([]);
   expect(await redeemOffer(other, id, randomUUID())).toBe(false);
 

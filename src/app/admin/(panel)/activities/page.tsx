@@ -2,6 +2,8 @@ import Link from "next/link";
 import { ActivityListFilters, listActivities, listCategories } from "@/server/admin/activities";
 import { requireAdminPage } from "@/server/auth/guard";
 import { ButtonLink, EmptyState, inputClass, Notice, PageHeader } from "@/features/admin/ui";
+import { previewPlaceKinds } from "@/server/admin/classification";
+import { KindProposals } from "./KindProposals";
 import { ActivityTable } from "./ActivityTable";
 
 export default async function ActivitiesPage({ searchParams }: PageProps<"/admin/activities">) {
@@ -13,7 +15,10 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/admin
     filters.sponsorship = undefined;
     if (filters.sort === "sponsorship") filters.sort = "name";
   }
-  const [{ items, total, pageSize }, categories] = await Promise.all([listActivities(filters, showSponsorship), listCategories()]);
+  const [{ items, total, pageSize }, categories, proposal] = await Promise.all([
+    listActivities(filters, showSponsorship), listCategories(),
+    role === "admin" && sp.proponi === "1" ? previewPlaceKinds() : null,
+  ]);
   const { q, category, sponsorship, sort, page, completeness, publication, classification } = filters;
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const href = (target: number) => `/admin/activities?${new URLSearchParams({ q, category, sponsorship: sponsorship ?? "", sort, completeness: completeness ?? "", publication: publication ?? "", classification: classification ?? "", page: String(target) })}`;
@@ -24,9 +29,13 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/admin
         actions={<>
           <ButtonLink href="/admin/activities?classification=unclassified" variant="ghost"
             aria-current={classification ? "page" : undefined}>Da classificare</ButtonLink>
+          {role === "admin" && <ButtonLink href="/admin/activities?proponi=1#proposte-tipologie" variant="ghost">Classifica tipologie</ButtonLink>}
           <ButtonLink href="/admin/activities/new" variant="accent">Nuova attività</ButtonLink>
         </>} />
       {sp.deleted && <div className="mb-4"><Notice tone="success">Attività eliminata.</Notice></div>}
+      {typeof sp.classificate === "string" && /^\d+$/.test(sp.classificate) &&
+        <div className="mb-4"><Notice tone="success">{sp.classificate === "1" ? "Una attività classificata." : `${sp.classificate} attività classificate.`}</Notice></div>}
+      {proposal && <KindProposals {...proposal} />}
       <form className="mb-5 flex flex-wrap items-end gap-2" role="search">
         <label className="grid gap-1 text-sm">Cerca
           <input name="q" defaultValue={q} maxLength={200} placeholder="Nome o indirizzo" className={inputClass} />

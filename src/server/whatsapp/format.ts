@@ -1,3 +1,4 @@
+import { availabilityLabel } from "@/lib/i18n";
 import type { ActivityCard, VisitorItinerary } from "@/lib/types";
 
 /** WhatsApp formatting: *bold*, _italic_. Our _keywords_ already render as italics there. */
@@ -10,6 +11,7 @@ export function cardCaption(card: ActivityCard): string {
   const lines = [
     `*${card.name}*${card.partner ? " · Partner" : ""}`,
     category ?? "",
+    availabilityLabel(card.availability, card.lang) ?? "",
     card.description ? clip(card.description.replace(/\s+/g, " "), 420) : "",
     card.openingHours ? `🕘 ${clip(card.openingHours.replace(/\s+/g, " "), 140)}` : "",
     card.address ? `📍 ${card.address}` : "",

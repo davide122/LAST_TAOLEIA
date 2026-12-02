@@ -1,4 +1,5 @@
 import "server-only";
+import { availabilityOn } from "../availability/repository";
 import { activeOffersFor } from "../offers/public";
 import { placeFacts, PlaceKindSchema, usesStandardField, type PlaceKind } from "@/lib/place-kinds";
 import { imageUrl } from "@/lib/image-url";
@@ -116,6 +117,7 @@ export async function findByPatterns(lang: Lang, patterns: string[]): Promise<Ac
 }
 
 export async function toCard(row: ActivityRow, lang: Lang): Promise<ActivityCard | null> {
+  const today = dateInRome();
   const [details] = await query<{ images: ActivityCard["images"]; partner: boolean }>(
     `SELECT COALESCE((
        SELECT jsonb_agg(jsonb_build_object('url', i.image_url, 'alt', i.description) ORDER BY i.is_main DESC NULLS LAST, i.id)
@@ -123,17 +125,19 @@ export async function toCard(row: ActivityRow, lang: Lang): Promise<ActivityCard
                 ORDER BY is_main DESC NULLS LAST, id LIMIT 12) i
      ), '[]') AS images, (${PARTNER_LABEL_SQL}) AS partner
        FROM activities a WHERE a.id = $1 AND a.published`,
-    [row.id, dateInRome(), partnerDisclosureKey],
+    [row.id, today, partnerDisclosureKey],
   );
   if (!details) return null;
   const kind = PlaceKindSchema.safeParse(row.kind).data ?? null;
-  // Exclusive Taoleia offers (a code to show at the venue). Absent table = no offers, never an error.
-  const exclusiveOffers = await activeOffersFor(row.id, lang).catch(() => []);
+  const [exclusiveOffers, availability] = await Promise.all([
+    activeOffersFor(row.id, lang), availabilityOn([row.id], today),
+  ]);
   return {
     id: row.id,
     name: row.name.trim(),
     category: row.category,
     kind,
+    availability: availability.get(row.id) ?? { status: "open" },
     facts: placeFacts(kind, row.attributes ?? {}, lang),
     description: row.description,
     address: row.address,
@@ -150,7 +154,11 @@ export async function toCard(row: ActivityRow, lang: Lang): Promise<ActivityCard
     images: (details.images ?? []).map((image) => ({ ...image, url: imageUrl(image.url, { w: 800, h: 450 }) })),
     ...(details.partner ? { partner: true } : {}),
     ...(exclusiveOffers.length
-      ? { exclusiveOffers: exclusiveOffers.map((o) => ({ title: o.title, description: o.description, code: o.code, validTo: o.valid_to })) }
+      ? { exclusiveOffers: exclusiveOffers.map((o) => ({
+          title: o.title, description: o.description, code: o.code, validTo: o.valid_to,
+          ...(o.discount_label && { discountLabel: o.discount_label }),
+          ...(o.remaining !== null && { remaining: o.remaining }),
+        })) }
       : {}),
     lang,
   };

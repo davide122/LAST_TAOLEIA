@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSheetGestures } from "./useSheetGestures";
-import { STRINGS } from "@/lib/i18n";
+import { AvailabilityBadge } from "../availability/AvailabilityBadge";
+import { OFFER_REMAINING, STRINGS } from "@/lib/i18n";
 import type { ActivityCard } from "@/lib/types";
 
 type Props = {
@@ -58,6 +59,7 @@ export function ActivityCardView(props: Props) {
         </button>
 
         <div className="space-y-3 p-4">
+          <AvailabilityBadge availability={card.availability} lang={card.lang} />
           {card.description && <p className="line-clamp-2 text-[15px] leading-relaxed text-lagoon-800">{card.description}</p>}
           <div className="flex flex-wrap gap-2">
             <button
@@ -165,6 +167,7 @@ function PlaceSheet({ card, guidePlaying, guideLoading, onToggleGuide, onClose }
               {card.partner && <PartnerBadge label={t.partner} dark />}
             </div>
             <h2 className="font-display text-3xl leading-tight">{card.name}</h2>
+            <AvailabilityBadge availability={card.availability} lang={card.lang} />
             {card.address && <p className="mt-1 text-sm text-lagoon-700/80">{card.address}</p>}
           </header>
 
@@ -172,13 +175,15 @@ function PlaceSheet({ card, guidePlaying, guideLoading, onToggleGuide, onClose }
             <div key={offer.code} className="rounded-2xl border-2 border-dashed border-terracotta-600/50 bg-terracotta-500/10 p-4">
               <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-terracotta-600">{t.exclusiveOffer}</p>
               <p className="mt-1 text-lg font-semibold">{offer.title}</p>
+              {offer.discountLabel && <p className="mt-1 text-sm font-semibold">{offer.discountLabel}</p>}
               {offer.description && <p className="mt-1 text-sm text-lagoon-800">{offer.description}</p>}
               <div className="mt-3 flex flex-wrap items-center gap-3">
                 <span className="rounded-xl bg-lagoon-900 px-4 py-2 font-mono text-lg tracking-widest text-sand-50" aria-label={`${t.showCode}: ${offer.code}`}>
                   {offer.code}
                 </span>
                 <span className="text-xs text-lagoon-700">
-                  {t.showCode} · {t.validUntil(new Intl.DateTimeFormat(card.lang, { day: "numeric", month: "long" }).format(new Date(offer.validTo)))}
+                  {t.showCode} · {t.validUntil(new Intl.DateTimeFormat(card.lang, { day: "numeric", month: "long", timeZone: "Europe/Rome" }).format(new Date(offer.validTo)))}
+                  {offer.remaining !== undefined && <> · {OFFER_REMAINING[card.lang](offer.remaining)}</>}
                 </span>
               </div>
             </div>

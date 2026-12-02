@@ -6,6 +6,7 @@ import { STRINGS, type Lang } from "@/lib/i18n";
 import type { ActivityCard, MapPoint } from "@/lib/types";
 import { mapPlaceCategory, translatedLabel } from "./categories";
 import { mapCopy } from "./copy";
+import { AvailabilityBadge } from "../availability/AvailabilityBadge";
 import { directionsUrl } from "./geo";
 
 export function PartnerTag({ lang }: { lang: Lang }) {
@@ -69,6 +70,7 @@ export function PlaceSheet({ point, lang, km, onBack, onAsk }: {
           {(card ? card.partner : point.sponsored) && <PartnerTag lang={lang} />}
         </div>
         <h2 ref={heading} tabIndex={-1} className="font-display text-2xl leading-tight focus-visible:outline-none">{point.name}</h2>
+        <AvailabilityBadge availability={card?.availability} lang={lang} />
         {(card?.address || km !== undefined) && <p className="mt-1 text-sm text-lagoon-700">
           {card?.address}{card?.address && km !== undefined && " · "}{km !== undefined && <Distance km={km} lang={lang} />}
         </p>}
@@ -94,6 +96,7 @@ export function PlaceSheet({ point, lang, km, onBack, onAsk }: {
             <div>
               {card.partner && <PartnerTag lang={lang} />}
               <h2 className="font-display text-2xl">{card.name}</h2>
+              <AvailabilityBadge availability={card.availability} lang={lang} />
             </div>
             <form method="dialog"><button className={secondary}>{t.close}</button></form>
           </div>

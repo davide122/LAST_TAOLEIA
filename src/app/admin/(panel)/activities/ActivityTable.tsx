@@ -146,6 +146,7 @@ export function ActivityTable({ items, categories, showSponsorship }: {
                 <div className="flex flex-wrap gap-1">
                   {item.category && <Badge>{item.category}</Badge>}
                   {!item.published && <Badge tone="warn">Bozza</Badge>}
+                  {item.reservable && <Badge tone="good">Prenotazioni attive</Badge>}
                 </div>
               </div>
               <div className="col-start-2 min-w-0 md:col-start-auto">

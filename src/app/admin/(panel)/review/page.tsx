@@ -3,12 +3,12 @@ import { ActionButton } from "@/features/admin/forms";
 import { AuditDiff } from "@/features/admin/AuditDiff";
 import { Badge, EmptyState, formatCalendarDate, formatDate, formatMoney, PageHeader, Panel } from "@/features/admin/ui";
 import { requireAdminPage } from "@/server/auth/guard";
-import { AuditId, canUndo, isNewActivity, isNewPayment, listArchivedDrafts, listPendingReview } from "@/server/admin/review";
+import { AuditId, canUndo, isNewActivity, isNewPayment, isPartnerOffer, listArchivedDrafts, listPendingReview } from "@/server/admin/review";
 import { bulkApproveAction, publishArchivedDraftAction, reviewEntryAction } from "./actions";
 
 const entities: Record<string, string> = {
   activity: "Attività", payment: "Pagamento", itinerary: "Itinerario",
-  event: "Evento", offer: "Offerta", source: "Sorgente QR", feed: "Fonte notizie",
+  event: "Evento", offer: "Offerta", source: "Sorgente QR", feed: "Fonte notizie", closure: "Chiusura",
   keyword: "Parola chiave", category: "Categoria", admin: "Account backoffice",
 };
 
@@ -29,7 +29,7 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
 
   return (
     <>
-      <PageHeader title="Da controllare" subtitle="Modifiche dello staff in attesa di controllo." actions={bulkIds.length > 1 && (
+      <PageHeader title="Da controllare" subtitle="Modifiche dello staff e offerte dei partner in attesa di controllo." actions={bulkIds.length > 1 && (
         <ActionButton action={bulkApproveAction.bind(null, bulkIds)} variant="primary" size="md"
           confirm={`Approvare le ${bulkIds.length} modifiche di questa pagina? Le nuove attività commerciali saranno pubblicate se l’incasso è già verificato.`}>
           Approva {bulkIds.length} modifiche
@@ -41,14 +41,14 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
         {[...groups.values()].map((group) => {
           const first = group[0];
           const title = [entities[first.entity] ?? first.entity, first.subject_name ?? `#${first.entity_id}`].join(" · ");
-          const href = first.activity_id ? `/admin/activities/${first.activity_id}${first.entity === "payment" ? "#sponsorizzazione" : first.entity === "offer" ? "#offerte-esclusive" : ""}`
+          const href = first.activity_id ? `/admin/activities/${first.activity_id}${first.entity === "payment" ? "#sponsorizzazione" : first.entity === "offer" ? "#offerte-esclusive" : first.entity === "closure" ? "#disponibilita" : ""}`
             : first.entity === "event" && first.subject_name ? `/admin/events/${first.entity_id}`
             : first.entity === "source" && first.subject_name ? `/admin/qr/${first.entity_id}`
             : first.entity === "itinerary" && first.subject_name ? `/admin/itineraries/${first.entity_id}` : null;
           return <Panel key={first.id} title={title} actions={href && <Link href={href} className="shrink-0 text-sm underline">Apri</Link>}>
             <ol className="divide-y divide-lagoon-900/10">
               {group.map((entry) => <li key={entry.id} className="space-y-2 py-3 first:pt-0 last:pb-0">
-                <p className="text-sm"><strong>{entry.actor_name}</strong> · {formatDate(entry.created_at)}</p>
+                <p className="text-sm"><strong>{entry.actor_name}</strong>{isPartnerOffer(entry) && " · Partner"} · {formatDate(entry.created_at)}</p>
                 {isNewPayment(entry) && <p className="flex flex-wrap items-center gap-2 text-sm">
                   <Badge tone="warn">Pagamento da verificare</Badge>
                   {typeof entry.changes?.amount_cents === "number" && <strong>{formatMoney(entry.changes.amount_cents)}</strong>}
@@ -58,12 +58,12 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
                 <div className="flex flex-wrap gap-2">
                   <ActionButton action={reviewEntryAction.bind(null, entry.id, "approve")} variant="primary"
                     confirm={isNewActivity(entry) ? "Pubblicare questa attività in guida?" : isNewPayment(entry) ? "Verificare questo incasso e includerlo nei report?" : undefined}>
-                    {isNewPayment(entry) ? "Verifica pagamento" : isNewActivity(entry) ? "Approva e pubblica" : "Approva"}
+                    {isNewPayment(entry) ? "Verifica pagamento" : isNewActivity(entry) ? "Approva e pubblica" : isPartnerOffer(entry) ? "Approva offerta" : "Approva"}
                   </ActionButton>
                   {canUndo(entry) && <ActionButton action={reviewEntryAction.bind(null, entry.id, "undo")} variant="danger"
                     confirm={isNewActivity(entry) ? "Annullare la pubblicazione e conservare l’attività come bozza?" :
-                      isNewPayment(entry) ? "Eliminare questo pagamento in attesa di verifica?" : "Ripristinare i valori precedenti di questa modifica?"}>
-                    Annulla modifica
+                      isNewPayment(entry) ? "Eliminare questo pagamento in attesa di verifica?" : isPartnerOffer(entry) ? "Rifiutare l’offerta del partner?" : "Ripristinare i valori precedenti di questa modifica?"}>
+                    {isPartnerOffer(entry) ? "Rifiuta offerta" : "Annulla modifica"}
                   </ActionButton>}
                 </div>
               </li>)}

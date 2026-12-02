@@ -109,7 +109,7 @@ describe("runAgentTurn", () => {
     const output = (second!.body.input as { call_id: string; output: string }[])[0]!;
     expect(output.call_id).toBe("call_1");
     // The model gets only what it needs, never the whole card.
-    expect(JSON.parse(output.output)).toEqual({ status: "found", id: 1, name: "Teatro Antico di Taormina", category: "Siti storici" });
+    expect(JSON.parse(output.output)).toEqual({ status: "found", id: 1, name: "Teatro Antico di Taormina", category: "Siti storici", availability: { status: "open" } });
   });
 
   it("suggests a tappable venue for a broad request with no payments or cards in the tool output", async () => {
@@ -136,7 +136,7 @@ describe("runAgentTurn", () => {
     expect(second?.body.previous_response_id).toBe("resp_suggest");
     const input = second?.body.input as { output: string }[];
     expect(JSON.parse(input[0]!.output)).toEqual({
-      options: [{ id: 3, name: "Ristorante Le Naumachie", category: "Ristoranti", short_hint: "Cucina siciliana nel centro storico." }],
+      options: [{ id: 3, name: "Ristorante Le Naumachie", category: "Ristoranti", short_hint: "Cucina siciliana nel centro storico.", availability: { status: "open" } }],
     });
   });
 });

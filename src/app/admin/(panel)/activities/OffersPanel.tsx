@@ -1,5 +1,7 @@
 import { ActionButton } from "@/features/admin/forms";
-import { Badge, Panel } from "@/features/admin/ui";
+import { OFFER_REMAINING } from "@/lib/i18n";
+import { OfferStatus } from "@/features/admin/OfferStatus";
+import { Panel } from "@/features/admin/ui";
 import type { AdminOffer } from "@/server/admin/offers";
 import { deleteOfferAction } from "./offer-actions";
 import { OfferForm } from "./OfferForm";
@@ -10,8 +12,9 @@ export function OffersPanel({ activityId, offers, canDelete }: { activityId: num
       <div className="space-y-4">
         {offers.map((offer) => <details key={offer.id} className="rounded-xl border border-lagoon-900/10 p-4">
           <summary className="cursor-pointer text-sm">
-            <strong>{offer.title}</strong> · {offer.redemptions}{offer.max_redemptions !== null ? ` / ${offer.max_redemptions}` : ""} utilizzi{" "}
-            <Badge tone={offer.redeemable ? "good" : "neutral"}>{offer.redeemable ? "Disponibile" : "Non disponibile"}</Badge>
+            <strong>{offer.title}</strong> · {offer.redemptions} utilizzi registrati
+            {offer.remaining !== null && ` · ${OFFER_REMAINING.it(offer.remaining)}`}{" "}
+            <OfferStatus offer={offer} />
           </summary>
           <div className="mt-4 space-y-3">
             <OfferForm activityId={activityId} offer={offer} />
