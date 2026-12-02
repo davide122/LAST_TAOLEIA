@@ -37,7 +37,7 @@ export async function synthesize(text: string, lang: Lang, signal?: AbortSignal)
         text,
         model_id: "eleven_flash_v2_5",
         language_code: lang,
-        voice_settings: { stability: 0.5, similarity_boost: 0.75, style: 0.8, use_speaker_boost: true },
+        voice_settings: { stability: 0.5, similarity_boost: 0.75, style: 0.3, use_speaker_boost: true },
       }),
       signal,
     },

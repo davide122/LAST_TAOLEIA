@@ -14,7 +14,7 @@ import { Composer } from "./Composer";
 import { LanguageGate, LanguageSelect } from "./LanguagePicker";
 import { MessageText } from "./MessageText";
 import { useChat } from "./useChat";
-import { speakable, useVoice } from "./useVoice";
+import { speakable, useVoice, VOICE_VERSION } from "./useVoice";
 import { captureSource } from "./source";
 import { textFingerprint } from "@/lib/hash";
 import type { ActivityCard } from "@/lib/types";
@@ -32,7 +32,7 @@ type Tab = "chat" | "map";
 function guideUrl(card: ActivityCard): string | undefined {
   if (!card.audioGuideText) return undefined;
   const text = speakable(card.audioGuideText).slice(0, 2500);
-  return `/api/tts/guide?id=${card.id}&lang=${card.lang}&v=${textFingerprint(text)}`;
+  return `/api/tts/guide?id=${card.id}&lang=${card.lang}&v=${textFingerprint(text)}&voice=${VOICE_VERSION}`;
 }
 
 /** Inactivity after which a totem starts over for the next guest. */
@@ -67,7 +67,7 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
     // The tap is a user gesture, so the browser lets the greeting play aloud.
     // Same greeting for everyone: served from the CDN, paid for once per language.
     const text = STRINGS[l].welcome;
-    voice.speak(text, l, "reply", false, `/api/tts/welcome?lang=${l}&v=${textFingerprint(speakable(text))}`);
+    voice.speak(text, l, "reply", false, `/api/tts/welcome?lang=${l}&v=${textFingerprint(speakable(text))}&voice=${VOICE_VERSION}`);
   };
 
   // Attribute this visit to the QR code or totem that brought it.

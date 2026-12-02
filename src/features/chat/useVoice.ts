@@ -12,9 +12,15 @@ export function speakable(text: string): string {
 
 const STORAGE_KEY = "taoleia.voice";
 
+/**
+ * Part of every cached speech URL: bump it when the voice or its settings change,
+ * so visitors stop hearing clips the CDN kept from the old voice.
+ */
+export const VOICE_VERSION = "alice";
+
 /** Cacheable speech URL for one sentence (see /api/tts/say). */
 export function sentenceUrl(text: string, lang: Lang): string {
-  return `/api/tts/say?lang=${lang}&text=${encodeURIComponent(text)}`;
+  return `/api/tts/say?lang=${lang}&voice=${VOICE_VERSION}&text=${encodeURIComponent(text)}`;
 }
 
 // One <audio> element for the whole page, created lazily in the browser.
