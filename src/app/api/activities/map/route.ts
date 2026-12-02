@@ -11,9 +11,18 @@ export async function GET(req: Request) {
   try {
     // Places with only a short Maps link get their coordinates resolved once and saved.
     // Wait a little so the first visitor already sees them; anything slower finishes after the response.
-    const filling = fillMissingCoordinates(60).catch((err) => { console.error("[map] coordinates", err); return 0; });
+    let done = false;
+    const filling = fillMissingCoordinates(60)
+      .catch((err) => { console.error("[map] coordinates", err); return 0; })
+      .finally(() => { done = true; });
     await Promise.race([filling, new Promise((resolve) => setTimeout(resolve, 8_000))]);
-    after(() => filling);
+    if (!done) {
+      try {
+        after(() => filling);
+      } catch {
+        // Outside a request scope (tests): the promise still settles on its own.
+      }
+    }
     return Response.json(await getPublicMap(lang), { headers: publicActivityHeaders });
   } catch (err) {
     console.error("[map] failed", err);
