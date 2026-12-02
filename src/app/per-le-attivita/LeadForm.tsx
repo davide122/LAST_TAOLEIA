@@ -16,7 +16,7 @@ const TYPES: [string, string][] = [
 const input =
   "mt-1 block w-full rounded-xl border border-lagoon-900/15 bg-white px-4 py-3 text-[16px] text-lagoon-900 focus:border-terracotta-400 focus:outline-none focus:ring-2 focus:ring-terracotta-400/30";
 
-export function LeadForm() {
+export function LeadForm({ businessType }: { businessType?: "hotel" | "tour" }) {
   const [status, setStatus] = useState<"idle" | "sending" | "done" | "error" | "limit">("idle");
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
@@ -61,7 +61,7 @@ export function LeadForm() {
       </label>
       <label>
         <span className="text-sm font-medium">Tipo di attività</span>
-        <select name="businessType" required defaultValue="" className={input}>
+        <select name="businessType" required defaultValue={businessType ?? ""} className={input}>
           <option value="" disabled>Scegli…</option>
           {TYPES.map(([value, label]) => (
             <option key={value} value={value}>{label}</option>
