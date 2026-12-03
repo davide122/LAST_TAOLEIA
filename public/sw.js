@@ -3,7 +3,7 @@
  * - Pages: network first, falling back to the cached page, then to /offline.
  * - API calls are never cached: answers, voice and admin data must always be live.
  */
-const VERSION = "taoleia-v3"; // bump when precached assets or caching rules change
+const VERSION = "taoleia-v4"; // bump when precached assets or caching rules change
 const STATIC = `${VERSION}-static`;
 const PAGES = `${VERSION}-pages`;
 const PRECACHE = ["/offline", "/sfondo-blur.webp", "/taoleia-rest.webp", "/android-chrome-192x192.png"];

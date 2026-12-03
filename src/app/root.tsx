@@ -3,6 +3,7 @@ import localFont from "next/font/local";
 import type { ReactNode } from "react";
 import type { Lang } from "@/lib/i18n";
 import { siteUrl } from "@/lib/site";
+import { splashStartupImages } from "@/lib/splash";
 import "./globals.css";
 
 const fraunces = localFont({ src: "./fonts/fraunces-latin.woff2", weight: "100 900", variable: "--font-fraunces", display: "swap", adjustFontFallback: "Times New Roman" });
@@ -23,7 +24,7 @@ export const siteMetadata: Metadata = {
     ],
     apple: "/apple-touch-icon.png",
   },
-  appleWebApp: { capable: true, title: "Taoleia", statusBarStyle: "black-translucent" },
+  appleWebApp: { capable: true, title: "Taoleia", statusBarStyle: "black-translucent", startupImage: splashStartupImages() },
 };
 
 export const siteViewport: Viewport = {
