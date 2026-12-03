@@ -20,9 +20,13 @@ export async function GET(_request: Request, { params }: RouteContext<"/splash/[
   const [display, body, photo] = await Promise.all([
     readFile(join(process.cwd(), "src/app/fonts/fraunces-latin.ttf")),
     readFile(join(process.cwd(), "src/app/fonts/inter-latin.ttf")),
-    sharp(join(process.cwd(), "public/taoleia-rest.webp"))
-      .extract({ left: 110, top: 0, width: 500, height: 500 })
-      .resize(diameter, diameter).jpeg({ quality: 90 }).toBuffer(),
+    (async () => {
+      // Crop in 720 px units; the rest image may be stored larger.
+      const rest = sharp(join(process.cwd(), "public/taoleia-rest.webp"));
+      const k = ((await rest.metadata()).width ?? 720) / 720;
+      return rest.extract({ left: Math.round(110 * k), top: 0, width: Math.round(500 * k), height: Math.round(500 * k) })
+        .resize(diameter, diameter).jpeg({ quality: 90 }).toBuffer();
+    })(),
   ]);
   return new ImageResponse(
     (
