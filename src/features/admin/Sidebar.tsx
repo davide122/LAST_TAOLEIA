@@ -20,6 +20,7 @@ const NAV = [
   { href: "/admin/bookings", label: "Prenotazioni" },
   { href: "/admin/partners", label: "Partner", admin: true },
   { href: "/admin/leads", label: "Richieste attività", admin: true },
+  { href: "/admin/outreach", label: "Contatti attività", admin: true },
   { href: "/admin/review", label: "Da controllare", admin: true },
   { href: "/admin/costi", label: "Costi AI", admin: true },
   { href: "/admin/audit", label: "Registro modifiche", admin: true },

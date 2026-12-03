@@ -12,6 +12,7 @@ const FEATURES: Record<string, string> = {
   scheda: "Frase sulle schede",
   traduzioni: "Traduzioni schede",
   rassegna: "Rassegna stampa",
+  outreach: "Contatti attività",
   voce: "Voce di Taoleia",
 };
 

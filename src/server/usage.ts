@@ -9,7 +9,7 @@ import { query } from "./db";
  * the response when possible, and any failure is only logged.
  */
 
-export type UsageFeature = "chat" | "whatsapp" | "scheda" | "traduzioni" | "rassegna" | "voce";
+export type UsageFeature = "chat" | "whatsapp" | "scheda" | "traduzioni" | "rassegna" | "voce" | "outreach";
 
 /** The `usage` object of an OpenAI Responses API reply. */
 export type OpenAiUsage = {

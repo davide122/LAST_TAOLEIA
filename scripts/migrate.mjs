@@ -19,7 +19,7 @@ import pg from "pg";
 
 const apply = process.argv.includes("--apply");
 // Configuration tables a migration may seed with default rows. Everything else is data.
-const SEEDABLE = new Set(["app_settings", "schema_migrations"]);
+const SEEDABLE = new Set(["app_settings", "outreach_settings", "schema_migrations"]);
 const url = process.env.DATABASE_URL;
 if (!url) {
   console.error("DATABASE_URL is not set (put it in .env.local).");

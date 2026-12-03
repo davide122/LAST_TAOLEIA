@@ -42,7 +42,7 @@ export async function auditCollection(
 }
 
 export const AuditFilters = z.object({
-  entity: z.enum(["activity", "payment", "itinerary", "keyword", "admin", "partner_user", "category", "event", "offer", "source", "feed", "closure", "booking"]).optional().catch(undefined),
+  entity: z.enum(["activity", "payment", "itinerary", "keyword", "admin", "partner_user", "category", "event", "offer", "source", "feed", "closure", "booking", "outreach"]).optional().catch(undefined),
   action: z.enum(["create", "update", "delete"]).optional().catch(undefined),
   who: z.string().trim().max(254).catch(""),
   before: z.string().regex(/^\d{1,18}$/).catch(""),

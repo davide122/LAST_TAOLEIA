@@ -4,7 +4,7 @@ import { AuditFilters, listAudit } from "@/server/admin/audit";
 import { AuditDiff } from "@/features/admin/AuditDiff";
 import { Badge, EmptyState, formatDate, inputClass, PageHeader } from "@/features/admin/ui";
 
-const entities = { activity: "Attività", payment: "Pagamento", itinerary: "Itinerario", keyword: "Parola chiave", category: "Categoria", admin: "Account", partner_user: "Account partner", event: "Evento", offer: "Offerta", source: "Sorgente QR", feed: "Fonte notizie", closure: "Chiusura", booking: "Prenotazione" };
+const entities = { activity: "Attività", payment: "Pagamento", itinerary: "Itinerario", keyword: "Parola chiave", category: "Categoria", admin: "Account", partner_user: "Account partner", event: "Evento", offer: "Offerta", source: "Sorgente QR", feed: "Fonte notizie", closure: "Chiusura", booking: "Prenotazione", outreach: "Contatto attività" };
 const actions = { create: "Creazione", update: "Modifica", delete: "Eliminazione" };
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<Record<string, unknown>> }) {
