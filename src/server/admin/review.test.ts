@@ -25,6 +25,7 @@ import ReviewPage from "@/app/admin/(panel)/review/page";
 const auth = vi.hoisted(() => ({ value: "" }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: auth.value }) }) }));
 vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
   redirect: (href: string) => { throw new Error(href); },
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), refresh: vi.fn() }));
@@ -51,7 +52,7 @@ const formInput: FormInput = {
 };
 const payment = {
   amount: "925,50", paid_at: today, period_start: today,
-  period_end: annualCoverageEnd(today), plan: "Annuale", notes: "Bonifico ricevuto",
+  period_end: annualCoverageEnd(today), plan: "Base", notes: "Bonifico ricevuto",
 };
 
 function form(input: FormInput, fields: Record<string, string> = {}) {
@@ -278,7 +279,7 @@ describe("staff review and sponsored activity workflow", () => {
   it("rolls back the new activity and its audit when the payment insert fails", async () => {
     const input = ActivityInput.parse({ ...formInput, name: "Scheda da annullare" });
     await expect(saveActivity(null, input, { userId: 1, email: "owner@example.test" }, {
-      amount: 100, paid_at: today, period_start: today, period_end: "2000-01-01", plan: "Prova", notes: "Prova",
+      amount: 100, paid_at: today, period_start: today, period_end: "2000-01-01", plan: "Plus", notes: "Prova",
     })).rejects.toMatchObject({ code: "23514" });
     expect(await query("SELECT id FROM activities WHERE name = $1", [input.name])).toEqual([]);
     expect(await query("SELECT id FROM admin_audit_log WHERE changes->>'name' = $1", [input.name])).toEqual([]);

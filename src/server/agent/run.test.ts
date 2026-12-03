@@ -109,7 +109,11 @@ describe("runAgentTurn", () => {
     const output = (second!.body.input as { call_id: string; output: string }[])[0]!;
     expect(output.call_id).toBe("call_1");
     // The model gets only what it needs, never the whole card.
-    expect(JSON.parse(output.output)).toEqual({ status: "found", id: 1, name: "Teatro Antico di Taormina", category: "Siti storici", availability: { status: "open" } });
+    const sent = JSON.parse(output.output);
+    expect(sent).toMatchObject({ status: "found", id: 1, name: "Teatro Antico di Taormina", category: "Siti storici", availability: { status: "open" } });
+    // A few facts to talk about, but no contacts or links.
+    expect(sent.facts).toContain("vista sull'Etna");
+    expect(JSON.stringify(sent)).not.toMatch(/https?:|phone|website/i);
   });
 
   it("suggests a tappable venue for a broad request with no payments or cards in the tool output", async () => {

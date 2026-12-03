@@ -9,7 +9,7 @@ export function LogoutButton() {
     <button
       type="button"
       onClick={async () => {
-        if (!confirmAdminNavigation()) return;
+        if (!(await confirmAdminNavigation())) return;
         await fetch("/api/admin/auth/logout", { method: "POST" });
         router.replace("/admin/login");
         router.refresh();

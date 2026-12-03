@@ -7,6 +7,7 @@ import { searchActivity, suggestPlaces } from "../activities/search";
 import { getPublishedItinerary, suggestItineraries } from "../itineraries/public";
 import { getReservableActivity } from "../bookings/repository";
 import { buildInstructions } from "./prompt";
+import { cardFacts } from "./intro";
 import { momentInTaormina } from "../context/now";
 import { formatEventTime, periodWindow, PERIODS } from "../context/periods";
 import { listUpcomingEvents } from "../events/public";
@@ -242,8 +243,8 @@ async function executeTool(call: FunctionCall, lang: Lang, callbacks: AgentCallb
     const result = await searchActivity(parsed.data.query, lang);
     if (result.status === "found") {
       callbacks.onCard(result.card);
-      // The model only needs to know what opened, not the whole card.
-      return { status: "found", id: result.card.id, name: result.card.name, category: result.card.category, availability: result.card.availability };
+      // What opened, plus a few facts to say something specific about it (never contacts or links).
+      return { status: "found", id: result.card.id, name: result.card.name, category: result.card.category, availability: result.card.availability, facts: cardFacts(result.card) };
     }
     if ("options" in result) callbacks.onSuggestions?.(result.options);
     return result;

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useOptimistic, useRef, useState, useTransition } from "react";
 import { Badge, Button, formatDate, inputClass } from "@/features/admin/ui";
 import { useToast } from "@/features/admin/ActionToast";
+import { askConfirm } from "@/features/admin/confirm";
 import { SponsorshipBadge } from "@/features/admin/SponsorshipBadge";
 import type { ActivityListItem } from "@/server/admin/activities";
 import { bulkTranslateActivityAction, changeActivityCategoryAction, resolveActivityPositionAction } from "./actions";
@@ -31,9 +32,12 @@ export function ActivityTable({ items, categories, showSponsorship }: {
   const selection = items.filter((item) => selected.includes(item.id));
   const all = items.length > 0 && selection.length === items.length;
 
-  function run(kind: "category" | "translation" | "position", targets = selection) {
+  async function run(kind: "category" | "translation" | "position", targets = selection) {
     if (!targets.length || job) return;
-    if (kind === "translation" && !window.confirm(`Tradurre ${targets.length} attività con l’AI? Le traduzioni esistenti verranno sostituite.`)) return;
+    if (kind === "translation" && !(await askConfirm({
+      message: `Tradurre ${targets.length} attività con l’AI? Le traduzioni esistenti verranno sostituite.`,
+      confirmLabel: "Traduci",
+    }))) return;
     cancel.current = false;
     setErrors([]);
     setProgress("Operazione in corso…");

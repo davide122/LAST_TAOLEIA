@@ -4,6 +4,7 @@ import dynamic from "next/dynamic";
 import { useActionState, useMemo, useRef, useState } from "react";
 import { ActionMessage, SubmitButton } from "@/features/admin/forms";
 import { useUnsavedChanges } from "@/features/admin/unsaved";
+import { askConfirm } from "@/features/admin/confirm";
 import { initialState, type ActionState } from "@/features/admin/action-state";
 import { Button, Field, inputClass, Panel } from "@/features/admin/ui";
 import { ItineraryCard } from "@/features/itinerary/ItineraryCard";
@@ -170,9 +171,9 @@ export function ItineraryForm({ initial, places, action }: {
     setNotice("Tappa ripristinata.");
   }
 
-  function removeDay(day: number) {
+  async function removeDay(day: number) {
     const dayEntries = entries.filter(({ stop }) => stop.day_index === day);
-    if (dayEntries.length && !window.confirm(`Rimuovere il giorno ${day + 1} e le sue ${dayEntries.length} tappe?`)) return;
+    if (dayEntries.length && !(await askConfirm(`Rimuovere il giorno ${day + 1} e le sue ${dayEntries.length} tappe?`))) return;
     patch({ days: v.days - 1, day_titles: days.filter((_, index) => index !== day) });
     setEntries(entries.flatMap(({ key, stop }) => stop.day_index === day ? []
       : [{ key, stop: { ...stop, day_index: stop.day_index > day ? stop.day_index - 1 : stop.day_index } }]));

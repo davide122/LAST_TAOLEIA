@@ -2,7 +2,8 @@
 
 import { confirmAdminNavigation } from "./unsaved";
 import { unstable_rethrow } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { askConfirm } from "./confirm";
 import { useToast } from "./ActionToast";
 import { useFormStatus } from "react-dom";
 import { buttonClass, Notice, type ButtonVariant } from "./ui";
@@ -18,7 +19,7 @@ export function SubmitButton({ children, pendingLabel, variant = "primary" }: { 
 }
 
 /**
- * A one-button form for destructive or slow actions, with a native confirm.
+ * A one-button form for destructive or slow actions, confirmed with our own dialog.
  * `action` is a server action bound to its arguments.
  */
 export function ActionButton({
@@ -41,6 +42,8 @@ export function ActionButton({
   successMessage?: string;
 }) {
   const toast = useToast();
+  // Set once the dialogs said yes, so the re-submitted form goes through.
+  const approved = useRef(false);
   return (
     <form
       action={async () => {
@@ -54,7 +57,19 @@ export function ActionButton({
         }
       }}
       onSubmit={(e) => {
-        if ((leavesPage && !confirmAdminNavigation()) || (confirm && !window.confirm(confirm))) e.preventDefault();
+        if (approved.current) {
+          approved.current = false;
+          return;
+        }
+        if (!leavesPage && !confirm) return;
+        e.preventDefault();
+        const form = e.currentTarget;
+        void (async () => {
+          if (leavesPage && !(await confirmAdminNavigation())) return;
+          if (confirm && !(await askConfirm(confirm))) return;
+          approved.current = true;
+          form.requestSubmit();
+        })();
       }}
       className="inline"
     >
