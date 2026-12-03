@@ -1,4 +1,5 @@
 import "server-only";
+import { after } from "next/server";
 import { query, queryOne } from "../db";
 import { appointment, emailColumns, venueRecipient, type BookingForEmail } from "./repository";
 import { emailVenue, emailVisitor } from "./email";
@@ -59,4 +60,39 @@ export async function runBookingFollowups(now = new Date()) {
     results.failed += reminders.filter((sent) => !sent).length + warnings.filter((sent) => !sent).length;
   }
   return { ...results, mailConfigured: true };
+}
+
+/**
+ * Vercel's plan allows no extra cron, so follow-ups also run on ordinary traffic:
+ * after a visitor message, a booking or the backoffice polling, at most once every
+ * ten minutes across all servers (claimed atomically in app_settings). Claims inside
+ * runBookingFollowups make overlapping runs harmless. Never delays the response.
+ */
+const EVERY_MS = 10 * 60_000;
+let checkedAt = 0;
+
+async function claimRun(): Promise<boolean> {
+  const rows = await query(
+    `INSERT INTO app_settings (key, value) VALUES ('booking_followups_last_run', to_jsonb(now()::text))
+     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+      WHERE (app_settings.value #>> '{}')::timestamptz < now() - make_interval(secs => $1)
+     RETURNING key`,
+    [EVERY_MS / 1000],
+  );
+  return rows.length > 0;
+}
+
+export function scheduleBookingFollowups() {
+  // Cheap local guard first: this server checked the shared clock recently.
+  if (Date.now() - checkedAt < 60_000) return;
+  checkedAt = Date.now();
+  const run = claimRun()
+    .then((due) => (due ? runBookingFollowups() : null))
+    .then((result) => { if (result) console.log("[booking-followups]", JSON.stringify(result)); })
+    .catch(() => console.error("[booking-followups] Opportunistic run failed"));
+  try {
+    after(() => run);
+  } catch {
+    // Outside a request: the promise settles on its own.
+  }
 }

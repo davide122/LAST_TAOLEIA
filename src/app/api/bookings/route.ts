@@ -4,6 +4,7 @@ import { EntityId } from "@/server/admin/validation";
 import { BookingDate, BookingInput } from "@/server/bookings/input";
 import { createBooking, getBookingAvailability } from "@/server/bookings/repository";
 import { emailBookingReceived } from "@/server/bookings/email";
+import { scheduleBookingFollowups } from "@/server/bookings/followups";
 import { clientIp, isSameOrigin, rateLimit } from "@/server/rate-limit";
 
 export const maxDuration = 30;
@@ -46,6 +47,7 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  scheduleBookingFollowups();
   const origin = req.headers.get("origin");
   const protocol = req.headers.get("x-forwarded-proto") ?? new URL(req.url).protocol.slice(0, -1);
   if (!isSameOrigin(req) || new URL(origin!).protocol !== `${protocol}:`) return Response.json({ error: "forbidden" }, { status: 403 });

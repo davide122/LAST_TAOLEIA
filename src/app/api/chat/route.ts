@@ -5,6 +5,7 @@ import { normalize } from "@/server/activities/text";
 import { runAgentTurn } from "@/server/agent/run";
 import { detectLanguageSwitch } from "@/server/agent/prompt";
 import { directCard } from "@/server/agent/direct";
+import { scheduleBookingFollowups } from "@/server/bookings/followups";
 import { streamCardIntro } from "@/server/agent/intro";
 import { momentInTaormina } from "@/server/context/now";
 import { ensureConversation, logMessages } from "@/server/conversations";
@@ -25,6 +26,7 @@ const Body = z.object({
 });
 
 export async function POST(req: Request) {
+  scheduleBookingFollowups();
   if (!isSameOrigin(req)) return Response.json({ error: "forbidden" }, { status: 403 });
 
   const parsed = Body.safeParse(await req.json().catch(() => null));
