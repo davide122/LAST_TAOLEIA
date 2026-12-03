@@ -72,6 +72,8 @@ export type VisitorItineraryStop = {
 
 export type VisitorItinerary = {
   id: number;
+  /** Stable public slug, from the Italian title (same link in every language). */
+  slug?: string;
   title: string;
   description: string | null;
   days: number;

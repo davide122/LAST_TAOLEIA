@@ -7,6 +7,7 @@ import { EntityId, italianValidation } from "@/server/admin/validation";
 import { requireAdminAction } from "@/server/auth/guard";
 import { deleteItinerary, duplicateItinerary, ItineraryInput, saveItinerary } from "@/server/admin/itineraries";
 import { invalid, type ActionState } from "@/features/admin/action-state";
+import { scheduleItineraryTranslation } from "@/server/itineraries/translate";
 
 export async function saveItineraryAction(id: number | null, _prev: ActionState, form: FormData): Promise<ActionState> {
   const actor = await requireAdminAction();
@@ -26,6 +27,8 @@ export async function saveItineraryAction(id: number | null, _prev: ActionState,
     console.error("[admin] saveItinerary", err);
     return { ok: false, message: "Salvataggio non riuscito." };
   }
+  // English, French, Spanish and German follow by themselves, after the response.
+  if (parsed.data.published) scheduleItineraryTranslation(savedId, undefined, { force: true });
   revalidatePath("/admin/itineraries");
   if (id === null) redirect(`/admin/itineraries/${savedId}`);
   refresh();
