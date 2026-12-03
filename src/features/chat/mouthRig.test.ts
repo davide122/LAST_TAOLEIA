@@ -42,3 +42,18 @@ describe("mouth rig", () => {
     expect(MESH.cols.at(-1)).toBeLessThanOrEqual(RIG_BOX.x + RIG_BOX.w);
   });
 });
+
+describe("drawMouth on a high-resolution rest image", () => {
+  it("samples source pixels scaled by the image size, drawing in 720 units", async () => {
+    const { drawMouth } = await import("./mouthRig");
+    const calls: number[][] = [];
+    const ctx = new Proxy({}, {
+      get: (_t, key) => key === "drawImage" ? (_img: unknown, ...args: number[]) => calls.push(args) : () => ({ addColorStop: () => {} }),
+    }) as unknown as CanvasRenderingContext2D;
+    drawMouth(ctx, { naturalWidth: 1440 } as HTMLImageElement, { open: 1, width: 1 });
+    expect(calls.length).toBeGreaterThan(0);
+    for (const [sx, sy, sw, sh, dx, dy, dw, dh] of calls) {
+      expect([sx, sy, sw, sh]).toEqual([dx! * 2, dy! * 2, dw! * 2, dh! * 2]);
+    }
+  });
+});

@@ -43,11 +43,14 @@ let assets: Promise<readonly [HTMLImageElement, HTMLImageElement]> | undefined;
 
 /** Cuts one eye row from the sprite and fades its edges into the face. */
 function featheredEyes(sprite: HTMLImageElement, row: number): HTMLCanvasElement {
+  // The sprite may be stored at a higher resolution than the 720 px layout (same factor as the rest pose).
+  const k = sprite.naturalWidth / PATCH.w || 1;
   const c = document.createElement("canvas");
-  c.width = PATCH.w;
-  c.height = PATCH.h;
+  c.width = Math.round(PATCH.w * k);
+  c.height = Math.round(PATCH.h * k);
   const g = c.getContext("2d")!;
-  g.drawImage(sprite, 0, row * PATCH.h, PATCH.w, PATCH.h, 0, 0, PATCH.w, PATCH.h);
+  g.drawImage(sprite, 0, row * PATCH.h * k, PATCH.w * k, PATCH.h * k, 0, 0, c.width, c.height);
+  g.scale(k, k);
   g.globalCompositeOperation = "destination-in";
   g.save();
   g.translate(PATCH.w / 2, 48);

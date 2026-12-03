@@ -109,6 +109,8 @@ function inflate(p: Pt[], by = 0.6): Pt[] {
  */
 export function drawMouth(ctx: CanvasRenderingContext2D, rest: CanvasImageSource, pose: MouthPose) {
   if (pose.open < 0.01 && Math.abs(pose.width - 1) < 0.01) return; // the rest pose already shows it
+  // The rest image may be stored at a higher resolution (e.g. 1440): landmarks stay in 720 units.
+  const k = "naturalWidth" in rest && rest.naturalWidth ? rest.naturalWidth / 720 : 1;
   const src = grid(null);
   const dst = grid(pose);
 
@@ -135,7 +137,7 @@ export function drawMouth(ctx: CanvasRenderingContext2D, rest: CanvasImageSource
         const sy = Math.floor(Math.min(s[0].y, s[1].y, s[2].y)) - 2;
         const sw = Math.ceil(Math.max(s[0].x, s[1].x, s[2].x)) + 2 - sx;
         const sh = Math.ceil(Math.max(s[0].y, s[1].y, s[2].y)) + 2 - sy;
-        ctx.drawImage(rest, sx, sy, sw, sh, sx, sy, sw, sh);
+        ctx.drawImage(rest, sx * k, sy * k, sw * k, sh * k, sx, sy, sw, sh);
         ctx.restore();
       }
     }
