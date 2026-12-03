@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { DEFAULT_LANG, isLang, NEWSLETTER, STRINGS, type Lang } from "@/lib/i18n";
+import { BOOKING, DEFAULT_LANG, isLang, NEWSLETTER, STRINGS, type Lang } from "@/lib/i18n";
 import { ServiceWorker, useOnline } from "../pwa/ServiceWorker";
 import { useLocalSetting } from "@/lib/use-local-setting";
 import { ActivityCardView } from "./ActivityCardView";
@@ -75,16 +75,17 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
 
   // Apply the link language before sending a question or opening a booking form.
   const linkLanguageApplied = useRef(false);
-  const bookingOpened = useRef(false);
-  const { busy, send: sendChat, showBooking } = chat;
+  const placeOpened = useRef(false);
+  const { busy, send: sendChat, openCard } = chat;
   useEffect(() => {
     if (storedLang === undefined) return;
 
     const url = new URL(window.location.href);
     const linkLang = url.searchParams.get("lang");
-    const id = Number(url.searchParams.get("book"));
-    const hasBooking = Number.isInteger(id) && id > 0;
-    if (!linkLanguageApplied.current && (!kiosk || hasBooking) && isLang(linkLang)) {
+    const bookingId = Number(url.searchParams.get("book"));
+    const placeId = bookingId || Number(url.searchParams.get("place"));
+    const hasPlace = Number.isSafeInteger(placeId) && placeId > 0 && placeId <= 2147483647;
+    if (!linkLanguageApplied.current && (!kiosk || hasPlace) && isLang(linkLang)) {
       if (storedLang !== linkLang) {
         setStoredLang(linkLang);
         return;
@@ -92,10 +93,10 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
       linkLanguageApplied.current = true;
     }
 
-    // Keep WhatsApp booking links working alongside question links.
-    if (hasBooking && !bookingOpened.current) {
-      bookingOpened.current = true;
-      void showBooking(id, lang);
+    if (hasPlace && !placeOpened.current) {
+      placeOpened.current = true;
+      if (!isLang(storedLang)) setStoredLang(lang);
+      void openCard(placeId, lang, !!bookingId);
     }
 
     if (kiosk || !url.searchParams.has("q")) return;
@@ -111,7 +112,7 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
     // Replace the current history entry so refresh and Back cannot replay the question.
     url.searchParams.delete("q");
     window.history.replaceState(null, "", url);
-  }, [storedLang, lang, kiosk, online, busy, sendChat, showBooking, setStoredLang]);
+  }, [storedLang, lang, kiosk, online, busy, sendChat, openCard, setStoredLang]);
 
   // Totem: start over for the next guest after a period without touches.
   // Live state is read through refs so the timer is created once, not on every render.
@@ -157,18 +158,27 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
     [chat, voice],
   );
 
-  // Keep the newest message in view, but only once the visitor has written:
-  // on arrival the greeting must stay readable from its first line.
+  // Keep the newest message in view while leaving the first greeting at the top.
   const endRef = useRef<HTMLDivElement>(null);
+  const bookingRef = useRef<HTMLDivElement>(null);
   const last = chat.messages[chat.messages.length - 1];
+  const lastId = last?.id;
   const lastLength = last?.role === "assistant" ? last.text.length : 0;
+  const showBooking = (card: ActivityCard) => {
+    if (last?.role === "booking" && last.activityId === card.id && !last.done) {
+      bookingRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    chat.openBooking(card);
+  };
   useEffect(() => {
     if (chat.messages.length === 0) return;
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [chat.messages.length, lastLength]);
+    if (bookingRef.current) bookingRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    else endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [chat.messages.length, lastId, lastLength]);
 
   const t = STRINGS[lang];
-  const conversationStarted = chat.messages.some((m) => m.role === "user");
+  const conversationStarted = chat.messages.length > 0;
 
   return (
     <div className="taoleia-visitor relative h-dvh overflow-hidden" data-tab={tab} data-conversation={conversationStarted}>
@@ -250,6 +260,7 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
                   <ActivityCardView
                     key={m.id}
                     card={m.card}
+                    onBook={() => showBooking(m.card)}
                     guidePlaying={voice.activeKey === key}
                     guideLoading={voice.loadingKey === key}
                     onToggleGuide={() =>
@@ -262,12 +273,12 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
               }
               if (m.role === "booking") {
                 return m.done ? (
-                  <p key={m.id} role="status" className="w-fit max-w-[90%] rounded-3xl rounded-bl-md bg-emerald-50 px-4 py-3 text-[15px] text-emerald-900">
-                    {STRINGS[lang].bookingSent(m.activityName)}
+                  <p key={m.id} role="status" className={`w-fit max-w-[90%] rounded-3xl rounded-bl-md px-4 py-3 text-[15px] ${m.done === "emailUnavailable" ? "bg-amber-50 text-amber-900" : "bg-emerald-50 text-emerald-900"}`}>
+                    {m.done === "emailUnavailable" ? BOOKING[lang].emailUnavailable : STRINGS[lang].bookingSent(m.activityName)}
                   </p>
                 ) : (
-                  <div key={m.id} className="overflow-hidden rounded-3xl bg-sand-50 p-1 shadow-xl shadow-black/20 animate-[cardIn_.45s_cubic-bezier(.2,.8,.2,1)]">
-                    <BookingForm activityId={m.activityId} activityName={m.activityName} lang={lang} onDone={() => chat.markBookingDone(m.id)} />
+                  <div key={m.id} ref={lastId === m.id ? bookingRef : undefined} className="overflow-hidden rounded-3xl bg-sand-50 p-1 shadow-xl shadow-black/20 animate-[cardIn_.45s_cubic-bezier(.2,.8,.2,1)]">
+                    <BookingForm activityId={m.activityId} activityName={m.activityName} lang={lang} onDone={(result) => chat.markBookingDone(m.id, result)} />
                   </div>
                 );
               }

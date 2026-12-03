@@ -65,7 +65,7 @@ export function ActivityForm({
   const suggested = !values.kind && guessPlaceKind(values.category);
   const card: ActivityCard = {
     id: initial?.id ?? 0, name: values.name, category: values.category, description: values.description,
-    kind: values.kind, facts: placeFacts(values.kind, values.attributes, "it"),
+    kind: values.kind, facts: placeFacts(values.kind, values.attributes, "it"), reservable: values.attributes.reservable === true,
     address: values.address, phone: values.phone_number, website: values.website, mapsUrl: values.google_maps_url,
     menu: usesStandardField(values.kind, "menu") ? values.menu : null, prices: usesStandardField(values.kind, "prices") ? values.prices : null, openingHours: usesStandardField(values.kind, "opening_hours") ? values.opening_hours : null, ticketInfo: usesStandardField(values.kind, "ticket_info") ? values.ticket_info : null,
     offers: usesStandardField(values.kind, "offers") ? values.offers : null, specialties: usesStandardField(values.kind, "specialties") ? values.specialties : null, audioGuideText: values.audio_guide_text,

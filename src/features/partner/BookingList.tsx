@@ -1,18 +1,17 @@
 import Link from "next/link";
 import { dateInRome } from "@/server/sponsorship/dates";
 import { Badge, Button, ButtonLink, EmptyState, Field, formatCalendarDate, inputClass, Panel } from "@/features/admin/ui";
+import { ActionButton } from "@/features/admin/forms";
+import { bookingDecisionChannels, bookingStatusLabels } from "@/features/booking/status";
+import { decideAdminBookingAction } from "@/app/admin/(panel)/bookings/actions";
 import type { BookingFilters } from "@/server/bookings/input";
-import { BOOKING_PAGE_SIZE, type Booking } from "@/server/bookings/repository";
+import { BOOKING_PAGE_SIZE, type ListedBooking } from "@/server/bookings/repository";
 import type { z } from "zod";
 import { DecideBooking } from "./DecideBooking";
 
-export const bookingStatusLabels = {
-  pending: "In attesa", confirmed: "Confermata", declined: "Rifiutata", cancelled: "Annullata",
-};
-
 export function BookingList({ filters, rows, admin = false, period }: {
   filters: z.infer<typeof BookingFilters>;
-  rows: Booking[];
+  rows: ListedBooking[];
   admin?: boolean;
   period?: number;
 }) {
@@ -47,7 +46,7 @@ export function BookingList({ filters, rows, admin = false, period }: {
       </form>
       {rows.length ? <ul className="divide-y divide-lagoon-900/10">
         {rows.slice(0, BOOKING_PAGE_SIZE).map((booking) => (
-          <li key={booking.id} className="grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto]">
+          <li key={booking.id} className={`grid gap-3 py-4 sm:grid-cols-[minmax(0,1fr)_auto] ${admin && booking.overdue ? "rounded-lg bg-amber-50 px-3" : ""}`}>
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="break-all font-semibold">{booking.visitor_name}</p>
@@ -56,6 +55,7 @@ export function BookingList({ filters, rows, admin = false, period }: {
                 </Badge>
                 {!admin && booking.booking_date === today && <Badge>Oggi</Badge>}
                 {admin && <span className="text-sm text-lagoon-700">{booking.activity_name}</span>}
+                {admin && booking.overdue && <Badge tone="warn">In attesa da oltre 2 ore</Badge>}
               </div>
               <p className="text-sm">{formatCalendarDate(booking.booking_date)} · {booking.booking_time} · {booking.party_size} {booking.party_size === 1 ? "persona" : "persone"}</p>
               <p className="break-all text-sm text-lagoon-700">
@@ -63,8 +63,19 @@ export function BookingList({ filters, rows, admin = false, period }: {
                 {booking.visitor_phone && <> · {booking.visitor_phone}</>}
               </p>
               {booking.notes && <p className="whitespace-pre-wrap break-words text-sm text-lagoon-800">{booking.notes}</p>}
+              {admin && booking.decided_via && <p className="text-sm text-lagoon-700">
+                {[bookingDecisionChannels[booking.decided_via], booking.decided_by].filter(Boolean).join(" · ")}
+              </p>}
+              {admin && booking.decline_message && <p className="whitespace-pre-wrap break-words text-sm">Messaggio inviato · {booking.decline_message}</p>}
+              {admin && booking.alternative_time && <p className="text-sm">Orario alternativo · {booking.alternative_time}</p>}
             </div>
             {!admin && <DecideBooking id={booking.id} canDecide={booking.status === "pending"} />}
+            {admin && booking.status === "pending" && <div className="flex flex-wrap gap-2">
+              <ActionButton action={decideAdminBookingAction.bind(null, booking.id, "confirmed")}
+                variant="primary" confirm="Confermare la prenotazione e avvisare il visitatore?">Conferma</ActionButton>
+              <ActionButton action={decideAdminBookingAction.bind(null, booking.id, "declined")}
+                variant="danger" confirm="Rifiutare la richiesta e avvisare il visitatore?">Non disponibile</ActionButton>
+            </div>}
           </li>
         ))}
       </ul> : <EmptyState title="Nessuna richiesta per questi filtri" />}

@@ -110,7 +110,8 @@ describe("runAgentTurn", () => {
     expect(output.call_id).toBe("call_1");
     // The model gets only what it needs, never the whole card.
     const sent = JSON.parse(output.output);
-    expect(sent).toMatchObject({ status: "found", id: 1, name: "Teatro Antico di Taormina", category: "Siti storici", availability: { status: "open" } });
+    expect(sent).toMatchObject({ status: "found", id: 1, name: "Teatro Antico di Taormina", category: "Siti storici",
+      reservable: false, availability: { status: "open" } });
     // A few facts to talk about, but no contacts or links.
     expect(sent.facts).toContain("vista sull'Etna");
     expect(JSON.stringify(sent)).not.toMatch(/https?:|phone|website/i);
@@ -118,6 +119,8 @@ describe("runAgentTurn", () => {
 
   it("suggests a tappable venue for a broad request with no payments or cards in the tool output", async () => {
     const { runAgentTurn } = await import("./run");
+    const { query } = await import("../db");
+    await query("UPDATE activities SET attributes = $1 WHERE id = 3", [{ reservable: true, booking_email: "private@example.test" }]);
     const before = requests.length;
     const cards: ActivityCard[] = [];
     const deltas: string[] = [];
@@ -140,7 +143,8 @@ describe("runAgentTurn", () => {
     expect(second?.body.previous_response_id).toBe("resp_suggest");
     const input = second?.body.input as { output: string }[];
     expect(JSON.parse(input[0]!.output)).toEqual({
-      options: [{ id: 3, name: "Ristorante Le Naumachie", category: "Ristoranti", short_hint: "Cucina siciliana nel centro storico.", availability: { status: "open" } }],
+      options: [{ id: 3, name: "Ristorante Le Naumachie", category: "Ristoranti", short_hint: "Cucina siciliana nel centro storico.",
+        reservable: true, availability: { status: "open" } }],
     });
   });
 });

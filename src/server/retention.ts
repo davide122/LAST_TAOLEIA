@@ -31,7 +31,8 @@ export async function runRetention(): Promise<StepResult[]> {
     await step(
       "bookings_anonymized",
       `UPDATE bookings
-          SET visitor_name = '[rimosso]', visitor_email = '[rimosso]', visitor_phone = NULL, notes = NULL
+          SET visitor_name = '[rimosso]', visitor_email = '[rimosso]', visitor_phone = NULL, notes = NULL,
+              decline_message = NULL
         WHERE booking_date <= (now() AT TIME ZONE 'Europe/Rome')::date - $1::int
           AND visitor_email <> '[rimosso]'
         RETURNING id`,

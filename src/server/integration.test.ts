@@ -31,7 +31,7 @@ describe("activity search", () => {
     const id = await saveActivity(null, ActivityInput.parse(input));
     const card = await getActivityCardById(id, "en");
     expect(card).toMatchObject({
-      kind: "church", menu: null, prices: null, ticketInfo: "Biglietto al museo",
+      kind: "church", menu: null, prices: null, ticketInfo: "Biglietto al museo", reservable: true,
       facts: [{ label: "Era or century", value: "Eighteenth century" }, { label: "Photography allowed", value: "No" }, { label: "Bookable", value: "Yes" }],
     });
     expect(JSON.stringify(card)).not.toContain("staff@example.test");

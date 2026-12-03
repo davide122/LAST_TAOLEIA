@@ -56,7 +56,7 @@ export async function directCard(message: string, lang: Lang): Promise<DirectAns
       card,
       text: ACK[lang](card.name),
       // Told to the model on the next turn, so the conversation still makes sense.
-      note: `The visitor just opened the card of "${card.name}" (id ${card.id}).`,
+      note: `The visitor just opened the card of "${card.name}" (id ${card.id}, reservable: ${card.reservable}).`,
     };
   } catch (err) {
     console.error("[agent] direct card lookup failed", err);

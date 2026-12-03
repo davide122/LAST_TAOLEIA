@@ -7,9 +7,8 @@ import { changePartnerOffer, createPartnerOffer, PartnerOfferDecision, redeemOff
 import { revalidatePath } from "next/cache";
 import { invalid, type ActionState } from "@/features/admin/action-state";
 import { EntityId, italianValidation } from "@/server/admin/validation";
-import { emailVisitor } from "@/server/bookings/email";
+import { respondToBooking } from "@/server/bookings/decision";
 import { BookingDecision } from "@/server/bookings/input";
-import { decideBooking } from "@/server/bookings/repository";
 import { requirePartnerAction } from "@/server/partner/guard";
 
 export async function decideBookingAction(id: number, _prev: ActionState, form: FormData): Promise<ActionState> {
@@ -17,12 +16,9 @@ export async function decideBookingAction(id: number, _prev: ActionState, form: 
   const bookingId = EntityId.safeParse(id);
   const decision = BookingDecision.safeParse(form.get("decision"));
   if (!bookingId.success || !decision.success) return { ok: false, message: "Scelta non valida." };
-  const booking = await decideBooking(session, bookingId.data, decision.data);
-  if (!booking) return { ok: false, message: "Richiesta non trovata o già gestita." };
-  const sent = await emailVisitor(booking, decision.data);
-  revalidatePath("/partner");
-  revalidatePath("/admin/bookings");
-  return sent
+  const result = await respondToBooking({ via: "partner", session }, bookingId.data, { decision: decision.data });
+  if (!result) return { ok: false, message: "Richiesta non trovata o già gestita." };
+  return result.sent
     ? { ok: true, message: "Risposta salvata ed email inviata." }
     : { ok: false, message: "Risposta salvata. Invio email non riuscito: contatta il visitatore." };
 }

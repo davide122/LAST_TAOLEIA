@@ -21,7 +21,7 @@ describe("WhatsApp formatting", () => {
   const card = {
     id: 1, name: "Teatro Antico di Taormina", category: "Siti storici, Teatri", description: "Il teatro greco.", address: "Via del Teatro Greco",
     phone: null, website: null, mapsUrl: "https://maps.google.com/?q=1,2", menu: null, prices: null, openingHours: "9-19", ticketInfo: null,
-    offers: null, specialties: null, audioGuideText: null, images: [], lang: "it", partner: true,
+    offers: null, specialties: null, audioGuideText: null, images: [], lang: "it", reservable: false, partner: true,
   } as ActivityCard;
   it("builds a compact caption with name, first category and directions", () => {
     const c = cardCaption(card);

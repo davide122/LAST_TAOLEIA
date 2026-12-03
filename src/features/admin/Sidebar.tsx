@@ -17,7 +17,7 @@ const NAV = [
   { href: "/admin/qr", label: "QR code e sorgenti" },
   { href: "/admin/conversations", label: "Conversazioni" },
   { href: "/admin/newsletter", label: "Newsletter" },
-  { href: "/admin/bookings", label: "Prenotazioni", admin: true },
+  { href: "/admin/bookings", label: "Prenotazioni" },
   { href: "/admin/partners", label: "Partner", admin: true },
   { href: "/admin/leads", label: "Richieste attività", admin: true },
   { href: "/admin/review", label: "Da controllare", admin: true },
@@ -42,7 +42,9 @@ const SITE_PAGES = [
   { href: "/termini-partner", label: "Condizioni partner" },
 ];
 
-export function Sidebar({ email, role, reviewCount, newLeads }: { email: string; role: StaffRole; reviewCount?: number; newLeads?: number }) {
+export function Sidebar({ email, role, reviewCount, newLeads, pendingBookings }: {
+  email: string; role: StaffRole; reviewCount?: number; newLeads?: number; pendingBookings: number;
+}) {
   const nav = NAV.filter((item) => !item.admin || role === "admin");
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
@@ -79,12 +81,16 @@ export function Sidebar({ email, role, reviewCount, newLeads }: { email: string;
                 }`}
               >
                 {item.href === "/admin/review" && reviewCount !== undefined
-                  ? <ReviewCount initial={reviewCount} pathname={pathname} />
-                  : item.href === "/admin/leads" && newLeads !== undefined
-                    ? <span className="flex items-center justify-between gap-2">{item.label}
-                      <Count value={newLeads} label="Nuove richieste" />
-                    </span>
-                    : item.label}
+                  ? <LiveCount initial={reviewCount} pathname={pathname} endpoint="/api/admin/review/count"
+                      title={item.label} label="Modifiche da controllare" />
+                  : item.href === "/admin/bookings"
+                    ? <LiveCount initial={pendingBookings} pathname={pathname} endpoint="/api/admin/bookings/count"
+                        title={item.label} label="Prenotazioni in attesa" />
+                    : item.href === "/admin/leads" && newLeads !== undefined
+                      ? <span className="flex items-center justify-between gap-2">{item.label}
+                        <Count value={newLeads} label="Nuove richieste" />
+                      </span>
+                      : item.label}
               </Link>
             ))}
           </nav>
@@ -112,14 +118,16 @@ export function Sidebar({ email, role, reviewCount, newLeads }: { email: string;
   );
 }
 
-function ReviewCount({ initial, pathname }: { initial: number; pathname: string }) {
+function LiveCount({ initial, pathname, endpoint, title, label }: {
+  initial: number; pathname: string; endpoint: string; title: string; label: string;
+}) {
   const [live, setLive] = useState<{ baseline: number; count: number } | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     async function update() {
       if (document.visibilityState !== "visible") return;
       try {
-        const response = await fetch("/api/admin/review/count", { cache: "no-store", signal: controller.signal });
+        const response = await fetch(endpoint, { cache: "no-store", signal: controller.signal });
         if (response.ok) {
           const { count } = await response.json() as { count: number };
           if (!controller.signal.aborted) setLive({ baseline: initial, count });
@@ -136,10 +144,10 @@ function ReviewCount({ initial, pathname }: { initial: number; pathname: string 
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [initial, pathname]);
+  }, [initial, pathname, endpoint]);
   const count = live?.baseline === initial ? live.count : initial;
-  return <span className="flex items-center justify-between gap-2">Da controllare
-    <Count value={count} label="Modifiche da controllare" />
+  return <span className="flex items-center justify-between gap-2">{title}
+    <Count value={count} label={label} />
   </span>;
 }
 

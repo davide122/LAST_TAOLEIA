@@ -7,7 +7,7 @@ const card: ActivityCard = {
   id: 1, name: "Bar Capriccio", category: "Bar", description: "Granite artigianali con vista sulla baia.",
   address: "Via Roma 1", phone: "+39 333 0000000", website: "https://example.com", mapsUrl: "https://maps.app.goo.gl/x",
   menu: null, prices: "da 5 €", openingHours: "8-24", ticketInfo: null, offers: null, specialties: "Granita al pistacchio",
-  audioGuideText: null, images: [], lang: "it", partner: true, availability: { status: "full" },
+  audioGuideText: null, images: [], lang: "it", reservable: false, partner: true, availability: { status: "full" },
 };
 
 describe("cardFacts", () => {
