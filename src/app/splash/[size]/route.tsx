@@ -22,7 +22,7 @@ export async function GET(_request: Request, { params }: RouteContext<"/splash/[
     readFile(join(process.cwd(), "src/app/fonts/inter-latin.ttf")),
     (async () => {
       // Crop in 720 px units; the rest image may be stored larger.
-      const rest = sharp(join(process.cwd(), "public/taoleia-rest.webp"));
+      const rest = sharp(join(process.cwd(), "public/taoleia-rest-hd.webp"));
       const k = ((await rest.metadata()).width ?? 720) / 720;
       return rest.extract({ left: Math.round(110 * k), top: 0, width: Math.round(500 * k), height: Math.round(500 * k) })
         .resize(diameter, diameter).jpeg({ quality: 90 }).toBuffer();

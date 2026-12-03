@@ -22,7 +22,7 @@ const COMPACT_ZOOM = 1.6;
 const COMPACT_FOCUS_Y = 0.27;
 const PATCH = { w: 140, h: 100 };
 const EYES_AT = { x: 290, y: 140 };
-const SPRITE_ROW = { eyesHalf: 8, eyesClosed: 9 }; // rows of /taoleia-visemes.webp
+const SPRITE_ROW = { eyesHalf: 8, eyesClosed: 9 }; // rows of /taoleia-visemes-hd.webp
 // Spring time constants: lips open a little faster than they close, as in speech.
 const OPEN_TAU_MS = 32;
 const CLOSE_TAU_MS = 50;
@@ -195,7 +195,7 @@ export function Avatar({
       raf = requestAnimationFrame(frame);
     };
 
-    (assets ??= Promise.all([loadImage("/taoleia-rest.webp"), loadImage("/taoleia-visemes.webp")]))
+    (assets ??= Promise.all([loadImage("/taoleia-rest-hd.webp"), loadImage("/taoleia-visemes-hd.webp")]))
       .then(([restImg, sprite]) => {
         if (cancelled) return;
         rest = restImg;
@@ -220,7 +220,7 @@ export function Avatar({
     <span className={`relative block size-full overflow-hidden bg-lagoon-900 ${compact ? "rounded-full" : "rounded-[2rem] shadow-2xl shadow-black/40"}`}>
       {/* The still pose shows instantly, before the canvas has its assets. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/taoleia-rest.webp" alt="" aria-hidden fetchPriority="high" decoding="async" className="absolute inset-0 size-full object-cover object-[50%_20%]" />
+      <img src="/taoleia-rest-hd.webp" alt="" aria-hidden fetchPriority="high" decoding="async" className="absolute inset-0 size-full object-cover object-[50%_20%]" />
       <canvas ref={canvasRef} role={compact ? undefined : "img"} aria-label={compact ? undefined : "Taoleia"}
         aria-hidden={compact || undefined} className="taoleia-avatar-canvas absolute inset-0 size-full" hidden={!animate} />
       {!compact && <span

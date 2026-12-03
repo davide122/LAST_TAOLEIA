@@ -228,7 +228,7 @@ if (final) {
   const diff = final.map((value, i) => Math.min(255, 6 * Math.abs(value - original[i])));
   const overlay = decoded.map((value, i) => Math.round((value + original[i]) / 2));
   await Promise.all([
-    writeFile(resolve(root, "public/taoleia-rest.webp"), webp),
+    writeFile(resolve(root, "public/taoleia-rest-hd.webp"), webp),
     sharp(webp).extract(portrait).jpeg({ quality: 90, mozjpeg: true })
       .toFile(resolve(root, "src/assets/taoleia-portrait.jpg")),
     image(diff).png().toFile(resolve(root, "DIFF.png")),

@@ -2,7 +2,7 @@
 //   node scripts/pwa-icons.mjs
 import sharp from "sharp";
 
-const source = "public/taoleia-rest.webp"; // square; crops below are in 720 px units
+const source = "public/taoleia-rest-hd.webp"; // square; crops below are in 720 px units
 const ink = "#061f24";
 
 // "any": head and shoulders, full bleed (launchers and iOS round the corners themselves).

@@ -37,7 +37,7 @@ export default function HotelPage() {
           <div className={styles.hotelArt}>
             <div className={styles.portrait}>
               <Image
-                src="/taoleia-rest.webp"
+                src="/taoleia-rest-hd.webp"
                 alt="Ritratto di Taoleia, la concierge virtuale"
                 fill
                 unoptimized

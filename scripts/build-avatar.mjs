@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
  * Rebuilds Taoleia's avatar assets from a talking video:
- *   public/taoleia-rest.webp     the still rest pose (first frame, mouth closed)
- *   public/taoleia-visemes.webp  a 140x1000 sprite: 8 mouths + 2 eye states, aligned to the rest pose
+ *   public/taoleia-rest-hd.webp     the still rest pose (first frame, mouth closed)
+ *   public/taoleia-visemes-hd.webp  a 140x1000 sprite: 8 mouths + 2 eye states, aligned to the rest pose
  *
  * Usage:  node scripts/build-avatar.mjs path/to/talking-video.mp4
  * Needs ffmpeg on PATH (or FFMPEG=/path/to/ffmpeg).
@@ -69,7 +69,7 @@ PICKS.forEach(([name, n, at], row) => {
   ff(["-i", video, "-vf", `scale=${SIZE}:${SIZE},select=eq(n\\,${n - 1}),crop=${PATCH.w}:${PATCH.h}:${at.x + dx}:${at.y + dy}`, "-frames:v", "1", path.join(tmp, `p${row}.png`)]);
 });
 
-ff(["-y", "-framerate", "1", "-i", path.join(tmp, "p%d.png"), "-vf", `tile=1x${PICKS.length}`, "-frames:v", "1", "-c:v", "libwebp", "-quality", "90", path.join(out, "taoleia-visemes.webp")]);
-ff(["-y", "-i", video, "-vf", `scale=${SIZE}:${SIZE}`, "-frames:v", "1", "-c:v", "libwebp", "-quality", "82", path.join(out, "taoleia-rest.webp")]);
+ff(["-y", "-framerate", "1", "-i", path.join(tmp, "p%d.png"), "-vf", `tile=1x${PICKS.length}`, "-frames:v", "1", "-c:v", "libwebp", "-quality", "90", path.join(out, "taoleia-visemes-hd.webp")]);
+ff(["-y", "-i", video, "-vf", `scale=${SIZE}:${SIZE}`, "-frames:v", "1", "-c:v", "libwebp", "-quality", "82", path.join(out, "taoleia-rest-hd.webp")]);
 fs.rmSync(tmp, { recursive: true, force: true });
-console.log("written public/taoleia-rest.webp and public/taoleia-visemes.webp");
+console.log("written public/taoleia-rest-hd.webp and public/taoleia-visemes-hd.webp");

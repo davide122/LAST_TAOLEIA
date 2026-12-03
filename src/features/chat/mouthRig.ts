@@ -9,7 +9,7 @@
  * stays put, so the warped patch melts into the untouched face around it.
  *
  * All coordinates are pixels of the 720x720 rest pose. Landmarks measured on
- * public/taoleia-rest.webp; if that image changes, re-measure them.
+ * public/taoleia-rest-hd.webp; if that image changes, re-measure them.
  */
 
 export type MouthPose = { open: number; width: number };
