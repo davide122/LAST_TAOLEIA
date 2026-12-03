@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { ActionMessage, SubmitButton } from "@/features/admin/forms";
 import { useUnsavedChanges } from "@/features/admin/unsaved";
+import { askConfirm } from "@/features/admin/confirm";
 import { initialState, type ActionState } from "@/features/admin/action-state";
 import { Button, Field, inputClass, Panel } from "@/features/admin/ui";
 
@@ -97,8 +98,8 @@ export function ItineraryForm({
               <div className="flex flex-wrap gap-2">
                 <Button size="sm" variant="ghost" onClick={() => addStop(day)}>Aggiungi tappa</Button>
                 {v.days > 1 && (
-                  <Button size="sm" variant="danger" onClick={() => {
-                    if (!stops.length || window.confirm(`Rimuovere il giorno ${day + 1} e tutte le sue tappe?`)) removeDay(day);
+                  <Button size="sm" variant="danger" onClick={async () => {
+                    if (!stops.length || await askConfirm(`Rimuovere il giorno ${day + 1} e tutte le sue tappe?`)) removeDay(day);
                   }}>Rimuovi giorno</Button>
                 )}
               </div>
@@ -120,8 +121,8 @@ export function ItineraryForm({
                       <input value={s.title} onChange={(e) => updateStop(i, { title: e.target.value })} className={inputClass} placeholder="Teatro Antico" />
                     </Field>
                     <div className="flex items-end">
-                      <Button size="sm" variant="danger" onClick={() => {
-                        if (!s.title.trim() || window.confirm(`Rimuovere la tappa “${s.title}”?`)) {
+                      <Button size="sm" variant="danger" onClick={async () => {
+                        if (!s.title.trim() || await askConfirm(`Rimuovere la tappa “${s.title}”?`)) {
                           setV((x) => ({ ...x, stops: x.stops.filter((_, j) => j !== i) }));
                         }
                       }}>Rimuovi</Button>

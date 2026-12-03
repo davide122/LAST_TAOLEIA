@@ -1,7 +1,8 @@
 "use client";
 
 import { useUnsavedChanges } from "@/features/admin/unsaved";
-import { useActionState, useState } from "react";
+import { useActionState, useRef, useState } from "react";
+import { askConfirm } from "@/features/admin/confirm";
 import { usesStandardField, type PlaceKind } from "@/lib/place-kinds";
 import { LANGUAGE_NAMES, type Lang } from "@/lib/i18n";
 import { ActionMessage, SubmitButton } from "@/features/admin/forms";
@@ -37,8 +38,9 @@ export function TranslationsPanel({
     if (outcome.ok) setDraft({});
     return outcome;
   }, initialState);
-  function discardDraft() {
-    return !dirty || window.confirm("Vuoi perdere le modifiche alla traduzione?");
+  const approved = useRef(false);
+  async function discardDraft() {
+    return !dirty || askConfirm("Vuoi perdere le modifiche alla traduzione?");
   }
   const field = (name: TranslatedField) => ({
     name, className: inputClass, value: draft[name] ?? current?.[name] ?? "",
@@ -51,7 +53,17 @@ export function TranslationsPanel({
   return (
     <Panel title="Traduzioni">
       <form action={autoAction} className="mb-4 space-y-2" onSubmit={(event) => {
-        if (!discardDraft() || !window.confirm("Sostituire le traduzioni esistenti?")) event.preventDefault();
+        if (approved.current) {
+          approved.current = false;
+          return;
+        }
+        event.preventDefault();
+        const form = event.currentTarget;
+        void (async () => {
+          if (!(await discardDraft()) || !(await askConfirm("Sostituire le traduzioni esistenti?"))) return;
+          approved.current = true;
+          form.requestSubmit();
+        })();
       }}>
         <p className="text-sm text-lagoon-700/70">
           Genera le quattro lingue dal testo italiano <strong>salvato</strong>. Sovrascrive le traduzioni esistenti.
@@ -68,8 +80,8 @@ export function TranslationsPanel({
             role="tab"
             aria-selected={lang === l}
             disabled={saving || translating}
-            onClick={() => {
-              if (l === lang || !discardDraft()) return;
+            onClick={async () => {
+              if (l === lang || !(await discardDraft())) return;
               setDraft({});
               setLang(l);
             }}
