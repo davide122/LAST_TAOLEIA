@@ -11,7 +11,8 @@ export function ShareButton({ path, title, lang }: { path: string; title: string
   const input = useRef<HTMLInputElement>(null);
   const [copied, setCopied] = useState(false);
   const [manual, setManual] = useState(false);
-  const url = new URL(path, siteUrl()).href;
+  // The page the visitor is on is the right origin (production, preview or local).
+  const url = new URL(path, typeof window === "undefined" ? siteUrl() : window.location.origin).href;
   const text = copy.text(title);
   const message = encodeURIComponent(`${text}\n${url}`);
   const encoded = encodeURIComponent(url);
