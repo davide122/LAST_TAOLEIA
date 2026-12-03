@@ -113,7 +113,7 @@ export function ItineraryCard({ itinerary, lang, onOpenPlace, onOpenMap, actions
         {canMap && (onOpenMap ?
           <button type="button" className={`${linkClass} text-sm`} onClick={() => onOpenMap(itinerary.id)}>{mapLabel}</button> :
           <a className={`${linkClass} text-sm`} href={appPath(lang, { itinerary: String(itinerary.id) })}>{mapLabel}</a>)}
-        <ShareButton path={publicPath("itinerary", publicSlug(itinerary.id, itinerary.title), lang)} title={itinerary.title} lang={lang} />
+        <ShareButton path={publicPath("itinerary", itinerary.slug ?? publicSlug(itinerary.id, itinerary.title), lang)} title={itinerary.title} lang={lang} />
       </div>
       {actions && <div className="border-b border-sand-200 px-4 py-4 sm:px-5">{actions}</div>}
       <div className="space-y-5 px-3 py-4 sm:px-5">

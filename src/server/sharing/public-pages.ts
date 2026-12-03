@@ -56,7 +56,7 @@ export async function publicItinerary(slug: string, lang: Lang) {
   return {
     itinerary, display,
     social: {
-      kind: "itinerary", lang, slug: publicSlug(itinerary.id, itinerary.title), title: itinerary.title,
+      kind: "itinerary", lang, slug: itinerary.slug ?? publicSlug(itinerary.id, itinerary.title), title: itinerary.title,
       description: itinerary.description,
       subtitle: [display.duration, display.difficulty, display.price && ITINERARY[lang].price(display.price)].filter(Boolean).join(" · "),
       photos: [itinerary.cover, ...itinerary.stops.map((stop) => stop.image)],
