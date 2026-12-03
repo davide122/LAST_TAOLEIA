@@ -138,8 +138,8 @@ export default async function ForBusinesses() {
       {/* Plans */}
       <section className="bg-white">
         <div className="mx-auto max-w-6xl px-6 py-16">
-          <h2 className="font-display text-3xl sm:text-4xl">Due modi per esserci</h2>
-          <div className="mt-10 grid gap-6 md:grid-cols-2">
+          <h2 className="font-display text-3xl sm:text-4xl">Tre modi per esserci</h2>
+          <div className="mt-10 grid gap-6 lg:grid-cols-3">
             {[
               {
                 name: "Base",
@@ -148,16 +148,26 @@ export default async function ForBusinesses() {
                 featured: false,
               },
               {
-                name: "Premium",
+                name: "Plus",
                 lead: "Per essere scelti.",
                 items: [
                   "Tutto il piano Base",
                   "Precedenza tra i suggerimenti pertinenti",
-                  "Audioguida con la voce di Taoleia",
-                  "Prenotazioni dirette dalla chat",
+                  "Offerte esclusive sulla tua scheda",
                   "Report mensile",
                 ],
                 featured: true,
+              },
+              {
+                name: "Partner",
+                lead: "Per ricevere clienti, anche già prenotati.",
+                items: [
+                  "Tutto il piano Plus",
+                  "Prenotazioni dirette dalla chat",
+                  "Audioguida con la voce di Taoleia",
+                  "Massima visibilità",
+                ],
+                featured: false,
               },
             ].map((plan) => (
               <div
@@ -174,10 +184,13 @@ export default async function ForBusinesses() {
                     </li>
                   ))}
                 </ul>
-                <p className={`mt-6 text-sm ${plan.featured ? "text-sand-100/70" : "text-lagoon-700"}`}>Prezzo su richiesta, in base alla durata.</p>
+                <p className={`mt-6 text-sm ${plan.featured ? "text-sand-100/70" : "text-lagoon-700"}`}>Prezzo su richiesta, per la stagione.</p>
               </div>
             ))}
           </div>
+          <p className="mt-8 text-center text-lagoon-700">
+            Hai un hotel o un B&amp;B? C’è il piano <Link href="/hotel" className="font-medium text-terracotta-600 hover:underline">QR Hotel</Link>: Taoleia come concierge per i tuoi ospiti.
+          </p>
         </div>
       </section>
 
