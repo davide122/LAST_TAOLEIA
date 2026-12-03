@@ -106,10 +106,16 @@ export function Avatar({
     let offX = 0;
     let offY = 0;
     const resize = () => {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // Full device resolution (iPhones are 3x): a 2x canvas is stretched and blurs the HD portrait.
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
       const { width, height } = canvas.getBoundingClientRect();
       canvas.width = Math.max(1, Math.round(width * dpr));
       canvas.height = Math.max(1, Math.round(height * dpr));
+      // Resizing resets the context: ask again for the best resampling of the large source.
+      if (ctx) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = "high";
+      }
       scale = Math.max(canvas.width / SOURCE, canvas.height / SOURCE) * (compact ? COMPACT_ZOOM : 1);
       offX = (canvas.width - SOURCE * scale) / 2;
       offY = (canvas.height - SOURCE * scale) * (compact ? COMPACT_FOCUS_Y : FOCUS_Y);
@@ -195,7 +201,7 @@ export function Avatar({
       raf = requestAnimationFrame(frame);
     };
 
-    (assets ??= Promise.all([loadImage("/taoleia-rest-hd.webp"), loadImage("/taoleia-visemes-hd.webp")]))
+    (assets ??= Promise.all([loadImage("/taoleia-rest-hd.webp?v=2"), loadImage("/taoleia-visemes-hd.webp?v=2")]))
       .then(([restImg, sprite]) => {
         if (cancelled) return;
         rest = restImg;
@@ -220,7 +226,7 @@ export function Avatar({
     <span className={`relative block size-full overflow-hidden bg-lagoon-900 ${compact ? "rounded-full" : "rounded-[2rem] shadow-2xl shadow-black/40"}`}>
       {/* The still pose shows instantly, before the canvas has its assets. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/taoleia-rest-hd.webp" alt="" aria-hidden fetchPriority="high" decoding="async" className="absolute inset-0 size-full object-cover object-[50%_20%]" />
+      <img src="/taoleia-rest-hd.webp?v=2" alt="" aria-hidden fetchPriority="high" decoding="async" className="absolute inset-0 size-full object-cover object-[50%_20%]" />
       <canvas ref={canvasRef} role={compact ? undefined : "img"} aria-label={compact ? undefined : "Taoleia"}
         aria-hidden={compact || undefined} className="taoleia-avatar-canvas absolute inset-0 size-full" hidden={!animate} />
       {!compact && <span

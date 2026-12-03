@@ -48,7 +48,7 @@ export default async function ForBusinesses() {
           <div className="relative mx-auto w-full max-w-sm">
             <div className="overflow-hidden rounded-[2rem] shadow-2xl shadow-black/50 ring-1 ring-sand-50/10">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/taoleia-rest-hd.webp" alt="Taoleia, la concierge virtuale di Taormina" className="aspect-[4/5] w-full object-cover object-top" />
+              <img src="/taoleia-rest-hd.webp?v=2" alt="Taoleia, la concierge virtuale di Taormina" className="aspect-[4/5] w-full object-cover object-top" />
             </div>
             <div className="absolute -bottom-6 -left-6 max-w-[15rem] rounded-2xl bg-sand-50 p-4 text-lagoon-900 shadow-xl">
               <p className="text-xs text-lagoon-700">Un turista chiede</p>
