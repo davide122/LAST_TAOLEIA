@@ -5,6 +5,8 @@ import { normalize } from "@/server/activities/text";
 import { runAgentTurn } from "@/server/agent/run";
 import { detectLanguageSwitch } from "@/server/agent/prompt";
 import { directCard } from "@/server/agent/direct";
+import { streamCardIntro } from "@/server/agent/intro";
+import { momentInTaormina } from "@/server/context/now";
 import { ensureConversation, logMessages } from "@/server/conversations";
 import { clientIp, isSameOrigin, rateLimitGlobal, RULES } from "@/server/rate-limit";
 
@@ -60,14 +62,23 @@ export async function POST(req: Request) {
         const direct = switched ? null : await directCard(message, lang);
         if (direct) {
           send({ type: "card", card: direct.card });
-          send({ type: "delta", text: direct.text });
+          // A few lively words about the place, streamed right after the card; the fixed line only if the model is slow.
+          const intro = await streamCardIntro({
+            card: direct.card,
+            lang,
+            moment: await momentInTaormina(),
+            signal: req.signal,
+            onText: (delta) => send({ type: "delta", text: delta }),
+          });
+          if (!intro) send({ type: "delta", text: direct.text });
+          const spoken = intro ?? direct.text;
           // The model's conversation is unchanged: keep its id, and pass the note on next turn.
           const previous = parsed.data.responseId ?? "";
           send({ type: "session", sessionId, responseId: previous, note: direct.note });
           const conversationId = await ensureConversation({ sessionId, responseId: previous || "direct", lang, userAgent, source: parsed.data.source });
           await logMessages(conversationId, [
             { role: "user", content: message },
-            { role: "assistant", content: direct.text, metadata: { cards: [{ id: direct.card.id, name: direct.card.name }], direct: true } },
+            { role: "assistant", content: spoken, metadata: { cards: [{ id: direct.card.id, name: direct.card.name }], direct: true } },
           ]);
           return;
         }

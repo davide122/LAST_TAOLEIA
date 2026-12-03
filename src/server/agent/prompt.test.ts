@@ -15,10 +15,11 @@ describe("detectLanguageSwitch", () => {
 });
 
 describe("buildInstructions", () => {
-  it("pins the reply language and the card acknowledgement", () => {
+  it("pins the reply language and asks for a lively card introduction", () => {
     const p = buildInstructions("fr");
     expect(p).toContain("Reply only in French");
-    expect(p).toContain("Voilà : {NAME}");
+    expect(p).not.toContain("{NAME}");
+    expect(p).toContain("one concrete detail");
   });
 });
 
