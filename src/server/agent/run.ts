@@ -282,6 +282,9 @@ async function streamOnce(opts: {
         input: opts.input,
         tools: TOOLS,
         tool_choice: opts.allowTools ? "auto" : "none",
+        // Same long prefix (tools + instructions) on every turn: a stable key keeps requests on
+        // the servers that already hold it in cache, so the model starts answering sooner.
+        prompt_cache_key: "taoleia-chat",
         stream: true,
         store: true,
         // Guards: a hard cap on reply length (replies are short by design), and very long
