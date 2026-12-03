@@ -1,8 +1,9 @@
 import { imageUrl } from "@/lib/image-url";
-import { STRINGS, type Lang } from "@/lib/i18n";
+import { ITINERARY, STRINGS, type Lang } from "@/lib/i18n";
 import type { MapPoint } from "@/lib/types";
 import type { RefObject } from "react";
 import { groupStyle, placeGroup, translatedLabel } from "./categories";
+import { directionsUrl } from "./geo";
 import { mapCopy } from "./copy";
 import { CategoryName, Distance, PartnerTag } from "./PlaceSheet";
 
@@ -28,6 +29,7 @@ export function MapPreview({ point, lang, km, fromTown, panel, heading, onClose,
   const style = groupStyle(placeGroup(point));
   const copy = mapCopy[lang];
   const t = STRINGS[lang];
+  const custom = point.routeStop && !point.routeStop.activityId;
   return (
     <section ref={panel} className="map-preview" aria-labelledby="map-preview-name">
       <div className="map-preview-place">
@@ -35,7 +37,7 @@ export function MapPreview({ point, lang, km, fromTown, panel, heading, onClose,
         <div className="min-w-0">
           <h2 id="map-preview-name" ref={heading} tabIndex={-1}>{point.name}</h2>
           <div className="map-place-meta">
-            <span className="font-semibold" style={{ color: style.color }}>{translatedLabel(style.labels, lang)}</span>
+            {custom ? point.routeStop?.address : <span className="font-semibold" style={{ color: style.color }}>{translatedLabel(style.labels, lang)}</span>}
             {km !== undefined && <span><Distance km={km} lang={lang} />{fromTown && ` ${copy.fromTown}`}</span>}
             {point.sponsored && <PartnerTag lang={lang} />}
           </div>
@@ -45,7 +47,9 @@ export function MapPreview({ point, lang, km, fromTown, panel, heading, onClose,
         </button>
       </div>
       <div className="map-preview-actions">
-        <button type="button" className="map-primary" onClick={onOpen}>{copy.card}</button>
+        {custom
+          ? <a href={directionsUrl(point)} target="_blank" rel="noopener noreferrer" className="map-primary">{ITINERARY[lang].directions}</a>
+          : <button type="button" className="map-primary" onClick={onOpen}>{copy.card}</button>}
         <button type="button" onClick={() => onAsk(point.name)}>{t.askAbout}</button>
       </div>
     </section>
@@ -65,12 +69,12 @@ export function MapPlaceList({ places, lang, route, distances, onSelect }: {
         return (
           <li key={route ? `${point.id}/${index}` : point.id}>
             <button type="button" data-place-id={point.id} onClick={(event) => onSelect(point.id, event.detail === 0)}>
-              {route ? <span className="map-stop-number" style={{ backgroundColor: groupStyle(placeGroup(point)).color }}>{index + 1}</span> :
+              {route ? <span className="map-stop-number" style={{ backgroundColor: groupStyle(placeGroup(point)).color }}>{point.routeStop?.number ?? index + 1}</span> :
                 <PlaceThumbnail point={point} />}
               <span className="min-w-0 flex-1">
                 <span className="map-place-name">{point.name}</span>
                 <span className="map-place-meta">
-                  <CategoryName point={point} lang={lang} />
+                  {point.routeStop && !point.routeStop.activityId ? point.routeStop.address : <CategoryName point={point} lang={lang} />}
                   {km !== undefined && <span><Distance km={km} lang={lang} />
                     {personalKm === undefined && ` ${mapCopy[lang].fromTown}`}</span>}
                   {point.sponsored && <PartnerTag lang={lang} />}

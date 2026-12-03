@@ -20,7 +20,7 @@ const tileUrl = process.env.NEXT_PUBLIC_MAP_TILES_URL || "https://tile.openstree
 const attribution = process.env.NEXT_PUBLIC_MAP_ATTRIBUTION ||
   '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 
-export default function MapView({ lang, onAsk }: { lang: Lang; onAsk: (name: string) => void }) {
+export default function MapView({ lang, onAsk, initialRouteId }: { lang: Lang; onAsk: (name: string) => void; initialRouteId?: number }) {
   const [response, setResponse] = useState<{ lang: Lang; data?: MapData } | null>(null);
   const [reload, setReload] = useState(0);
   const [query, setQuery] = useState("");
@@ -28,7 +28,7 @@ export default function MapView({ lang, onAsk }: { lang: Lang; onAsk: (name: str
   const [subcategory, setSubcategory] = useState("");
   const [selection, setSelection] = useState<{ id: number; keyboard: boolean }>();
   const [showDetail, setShowDetail] = useState(false);
-  const [routeId, setRouteId] = useState<number>();
+  const [routeId, setRouteId] = useState(initialRouteId);
   const [nearby, setNearby] = useState<Coordinates | null>(null);
   const [radius, setRadius] = useState(0);
   const [locating, setLocating] = useState(false);
@@ -66,7 +66,10 @@ export default function MapView({ lang, onAsk }: { lang: Lang; onAsk: (name: str
   const { points, routes } = current?.data ?? EMPTY;
   const index = useMemo(() => new Map(points.map((point) => [point.id, point])), [points]);
   const route = routes.find(({ id }) => routeId === id);
-  const stops = useMemo(() => route?.stops.flatMap((id) => index.get(id) ?? []) ?? [], [route, index]);
+  const stops = useMemo(() => route?.stops.map((stop) => ({
+    ...index.get(stop.activityId ?? 0), ...stop, id: -stop.id, category: index.get(stop.activityId ?? 0)?.category ?? null,
+    routeStop: stop,
+  })) ?? [], [route, index]);
 
   const distances = useMemo(() => new Map(
     nearby ? points.map((point) => [point.id, distanceInKm(nearby, point)]) : [],
@@ -225,7 +228,7 @@ export default function MapView({ lang, onAsk }: { lang: Lang; onAsk: (name: str
 
         <div id="map-places" ref={scroll} className="map-sheet-body">
           {detail ? (
-            <PlaceSheet key={`${lang}/${detail.id}`} point={detail} lang={lang} km={selectedKm} onAsk={onAsk} onBack={() => {
+            <PlaceSheet key={`${lang}/${detail.id}`} point={detail.routeStop?.activityId ? { ...detail, id: detail.routeStop.activityId } : detail} lang={lang} km={selectedKm} onAsk={onAsk} onBack={() => {
               setShowDetail(false);
               setSelection({ id: detail.id, keyboard: true });
               sheet.setSnap("peek");

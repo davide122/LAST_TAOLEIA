@@ -25,7 +25,7 @@ export default async function EditItineraryPage({ params }: PageProps<"/admin/it
           </ActionButton>
         }
       />
-      <ItineraryForm places={places} key={JSON.stringify(itinerary)} initial={itinerary} action={saveItineraryAction.bind(null, id)} />
+      <ItineraryForm places={places} key={id} initial={itinerary} action={saveItineraryAction.bind(null, id)} />
     </>
   );
 }

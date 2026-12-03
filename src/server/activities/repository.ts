@@ -8,6 +8,7 @@ import type { Lang } from "@/lib/i18n";
 import type { ActivityCard, MapPoint, MapRoute } from "@/lib/types";
 import { dateInRome } from "../sponsorship/dates";
 import { PARTNER_LABEL_SQL, partnerDisclosureKey } from "../settings";
+import { loadPublishedItineraries } from "../itineraries/public";
 import { latLngFromMapsUrl } from "./text";
 
 /**
@@ -203,19 +204,17 @@ export async function listMapPoints(lang: Lang): Promise<MapPoint[]> {
 }
 
 export async function getPublicMap(lang: Lang) {
-  const [activities, itineraries] = await Promise.all([
-    mapActivities(lang),
-    query<{ id: number; title: string; stops: number[] }>(
-      `SELECT i.id, i.title, array_agg(s.activity_id ORDER BY s.day_index, s.start_time, s.id) AS stops
-         FROM itineraries i JOIN itinerary_activities s ON s.itinerary_id = i.id
-        WHERE i.published AND s.activity_id IS NOT NULL
-        GROUP BY i.id ORDER BY i.title, i.id`,
-    ),
-  ]);
-  const mappedIds = new Set(activities.map(({ id }) => id));
-  const routes: MapRoute[] = itineraries.flatMap((itinerary) => {
-    const stops = itinerary.stops.filter((id) => mappedIds.has(id));
-    return stops.length ? [{ ...itinerary, stops }] : [];
+  const [activities, itineraries] = await Promise.all([mapActivities(lang), loadPublishedItineraries(lang)]);
+  const routes: MapRoute[] = itineraries.flatMap(({ itinerary, stopIds }) => {
+    const stops = itinerary.stops.flatMap((stop, index) => {
+      if (stop.lat === undefined || stop.lng === undefined) return [];
+      return [{
+        id: stopIds[index]!, day: stop.day, number: index + 1, name: stop.title, lat: stop.lat, lng: stop.lng,
+        ...(stop.activityId && { activityId: stop.activityId }),
+        ...(stop.image && { image: stop.image }), ...(stop.address && { address: stop.address }),
+      }];
+    });
+    return stops.length ? [{ id: itinerary.id, title: itinerary.title, stops }] : [];
   });
   return { points: activities, routes };
 }

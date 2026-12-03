@@ -32,7 +32,10 @@ describe("WhatsApp formatting", () => {
     expect(c.length).toBeLessThanOrEqual(1024);
   });
   it("numbers itinerary stops", () => {
-    const text = itineraryText({ id: 1, title: "Un giorno", description: null, days: 1, stops: [{ title: "Teatro", day: 1, start: "09:00", end: "10:00" }, { title: "Duomo", day: 1, start: "11:00", end: "11:30" }] });
-    expect(text).toContain("1. 09:00 · Teatro\n2. 11:00 · Duomo");
+    const text = itineraryText({ id: 1, title: "Un giorno", description: null, days: 1, totalPrice: 12, stops: [
+      { title: "Teatro", day: 1, start: "09:00", end: "10:00", price: 12, duration: null, bookingRequired: false },
+      { title: "Duomo", day: 1, start: null, end: null, duration: 30, price: 0, bookingRequired: false },
+    ] });
+    expect(text).toContain("1. 09:00–10:00 · Teatro · 12 €\n2. 30 min · Duomo · Gratis");
   });
 });

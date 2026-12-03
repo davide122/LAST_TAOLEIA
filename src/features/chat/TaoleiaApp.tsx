@@ -49,6 +49,7 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
   // undefined = still hydrating; null = first visit, ask for a language.
   const needsLanguage = storedLang === null || (storedLang !== undefined && !isLang(storedLang));
   const [tab, setTab] = useState<Tab>("chat");
+  const [mapRoute, setMapRoute] = useState<number>();
   const voice = useVoice();
   const online = useOnline();
 
@@ -274,7 +275,8 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
               if (m.role === "itinerary") {
                 return (
                   <div key={m.id} className="animate-[cardIn_.45s_cubic-bezier(.2,.8,.2,1)]">
-                    <ItineraryCard itinerary={m.itinerary} lang={lang} onOpenPlace={(id) => void chat.openCard(id, lang)} />
+                    <ItineraryCard itinerary={m.itinerary} lang={lang} onOpenPlace={(id) => void chat.openCard(id, lang)}
+                      onOpenMap={(id) => { setMapRoute(id); setTab("map"); }} />
                   </div>
                 );
               }
@@ -323,7 +325,7 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
             <div ref={endRef} />
           </div>
         ) : (
-          <MapView lang={lang} onAsk={send} />
+          <MapView lang={lang} onAsk={send} initialRouteId={mapRoute} />
         )}
       </main>
 
@@ -336,7 +338,7 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
             <button
               key={id}
               type="button"
-              onClick={() => setTab(id)}
+              onClick={() => { if (id !== tab) setMapRoute(undefined); setTab(id); }}
               aria-current={tab === id ? "page" : undefined}
               className={`flex-1 rounded-full py-2 text-sm font-medium transition ${
                 tab === id ? "bg-sand-50 text-lagoon-900" : "text-sand-100/70 hover:text-sand-50"

@@ -1,14 +1,15 @@
 import "server-only";
 import type { Lang } from "@/lib/i18n";
-import type { VisitorItinerary } from "@/lib/types";
+import type { ItineraryStopInput } from "@/lib/itinerary-input";
+import { toVisitorItinerary, toVisitorStop, type LinkedItineraryPlace, type VisitorItineraryHeader } from "@/lib/itinerary-visitor";
 import { cleanQuery, normalize, tokenize } from "../activities/text";
-import { query, queryOne } from "../db";
+import { query } from "../db";
 
 const dayWords = ["un|uno|one", "due|two", "tre|three", "quattro|four", "cinque|five", "sei|six", "sette|seven"];
 const dayCount = new RegExp(`\\b(\\d{1,2}|${dayWords.join("|")})\\s+(?:giorn[oi]|days?)\\b`);
 const genericWords = new Set(["giorno", "giorni", "day", "days", "visitare", "vedere", "visit", "fare", "cosa", "taormina", "itinerario", "itinerary", "percorso"]);
 
-export async function suggestItineraries(topic: string) {
+export async function suggestItineraries(topic: string, lang: Lang = "it") {
   const clean = normalize(cleanQuery(topic));
   const duration = dayCount.exec(clean);
   const words = tokenize(duration ? clean.replace(duration[0], "") : clean);
@@ -16,40 +17,67 @@ export async function suggestItineraries(topic: string) {
   const days = duration ? Number(duration[1]) || (dayWords.findIndex((value) => value.split("|").includes(duration[1])) + 1) : null;
   if ((!days && !keywords.length) || (days !== null && (days < 1 || days > 14))) return [];
 
-  return query<{ id: number; title: string; days: number; duration_label: string | null; stops: string[] }>(
+  const matches = await query<{ id: number }>(
     `WITH candidates AS (
-       SELECT i.id, i.title, i.days, i.duration_label,
-              array_agg(s.title ORDER BY s.day_index, s.start_time, s.id) AS stops,
-              lower(concat_ws(' ', i.title, i.audience, i.duration_label, i.description, string_agg(s.title, ' '))) AS searchable
+       SELECT i.id, i.days,
+              lower(concat_ws(' ', i.title, i.audience, i.duration_label, i.description, i.best_time,
+                              string_agg(concat_ws(' ', s.title, t.name), ' '))) AS searchable
          FROM itineraries i JOIN itinerary_activities s ON s.itinerary_id = i.id
          LEFT JOIN activities a ON a.id = s.activity_id
+         LEFT JOIN activity_translations t ON t.activity_id = a.id AND t.language_code = $3
         WHERE i.published AND (s.activity_id IS NULL OR a.published) AND ($1::int IS NULL OR i.days = $1)
         GROUP BY i.id
      ), scores AS (
        SELECT c.*, (SELECT count(*) FROM unnest($2::text[]) word WHERE c.searchable LIKE word) AS score
          FROM candidates c
      )
-     SELECT id, title, days, duration_label, stops FROM scores
-      WHERE cardinality($2::text[]) = 0 OR score > 0
+     SELECT id FROM scores WHERE cardinality($2::text[]) = 0 OR score > 0
       ORDER BY score DESC, days, id LIMIT 2`,
-    [days, keywords.map((word) => `%${word}%`)],
+    [days, keywords.map((word) => `%${word}%`), lang],
   );
+  if (!matches.length) return [];
+  const itineraries = await loadPublishedItineraries(lang, matches.map(({ id }) => id));
+  const byId = new Map(itineraries.map(({ itinerary }) => [itinerary.id, itinerary]));
+  return matches.flatMap(({ id }) => {
+    const itinerary = byId.get(id);
+    return itinerary?.stops.length ? [itinerary] : [];
+  });
 }
 
-export async function getPublishedItinerary(id: number, lang: Lang): Promise<VisitorItinerary | null> {
-  return queryOne<VisitorItinerary>(
-    `SELECT i.id, i.title, i.description, i.days, i.duration_label AS "durationLabel",
-            COALESCE(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
-              'title', CASE WHEN lower(s.title) = lower(a.name) THEN COALESCE(NULLIF(t.name, ''), s.title) ELSE s.title END,
-              'day', s.day_index + 1, 'start', s.start_time, 'end', s.end_time,
-              'activityId', s.activity_id, 'description', s.description
-            )) ORDER BY s.day_index, s.start_time, s.id) FILTER (WHERE s.id IS NOT NULL AND (s.activity_id IS NULL OR a.published)), '[]') AS stops
-       FROM itineraries i
-       LEFT JOIN itinerary_activities s ON s.itinerary_id = i.id
-       LEFT JOIN activities a ON a.id = s.activity_id
-       LEFT JOIN activity_translations t ON t.activity_id = a.id AND t.language_code = $2
-      WHERE i.id = $1 AND i.published
-      GROUP BY i.id`,
-    [id, lang],
+type PublicRows = VisitorItineraryHeader & {
+  id: number;
+  stops: { id: number; stop: ItineraryStopInput; place: LinkedItineraryPlace | null }[];
+};
+
+export async function loadPublishedItineraries(lang: Lang, ids: number[] | null = null) {
+  const rows = await query<PublicRows>(
+    `SELECT i.id, i.title, i.description, i.days, i.day_titles, i.duration_label, i.best_time, i.difficulty, i.notes, i.cover_image,
+            COALESCE(s.stops, '[]'::jsonb) AS stops
+       FROM itineraries i LEFT JOIN LATERAL (
+         SELECT jsonb_agg(jsonb_build_object('id', s.id, 'stop', to_jsonb(s) - 'id', 'place',
+                   CASE WHEN a.id IS NOT NULL THEN jsonb_build_object(
+                     'id', a.id, 'name', COALESCE(NULLIF(t.name, ''), a.name),
+                     'latitude', a.latitude, 'longitude', a.longitude, 'google_maps_url', a.google_maps_url,
+                     'address', a.address, 'opening_hours', a.opening_hours,
+                     'image', (SELECT image_url FROM activity_images WHERE activity_id = a.id AND NULLIF(image_url, '') IS NOT NULL
+                               ORDER BY is_main DESC NULLS LAST, id LIMIT 1))
+                   END) ORDER BY s.day_index, s.position NULLS LAST, s.start_time NULLS LAST, s.id) AS stops
+           FROM itinerary_activities s
+           LEFT JOIN activities a ON a.id = s.activity_id
+           LEFT JOIN activity_translations t ON t.activity_id = a.id AND t.language_code = $1
+          WHERE s.itinerary_id = i.id AND (s.activity_id IS NULL OR a.published)
+       ) s ON true
+      WHERE i.published AND ($2::int[] IS NULL OR i.id = ANY($2))
+      ORDER BY i.title, i.id`,
+    [lang, ids],
   );
+  return rows.map(({ id, stops, ...header }) => ({
+    itinerary: toVisitorItinerary(header, id, stops.map(({ stop, place }) => toVisitorStop(stop, place ?? undefined))),
+    stopIds: stops.map((stop) => stop.id),
+  }));
+}
+
+export async function getPublishedItinerary(id: number, lang: Lang) {
+  const [result] = await loadPublishedItineraries(lang, [id]);
+  return result?.itinerary ?? null;
 }
