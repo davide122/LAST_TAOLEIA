@@ -8,6 +8,7 @@ import { getPublishedItinerary, suggestItineraries } from "../itineraries/public
 import { getReservableActivity } from "../bookings/repository";
 import { buildInstructions } from "./prompt";
 import { cardFacts } from "./intro";
+import { recordOpenAi, type OpenAiUsage } from "../usage";
 import { momentInTaormina } from "../context/now";
 import { formatEventTime, periodWindow, PERIODS } from "../context/periods";
 import { listUpcomingEvents } from "../events/public";
@@ -109,6 +110,8 @@ export async function runAgentTurn(opts: {
   previousResponseId: string | null;
   signal: AbortSignal;
   callbacks: AgentCallbacks;
+  /** Where the turn comes from, for the cost report. */
+  feature?: "chat" | "whatsapp";
 }): Promise<{ responseId: string; text: string }> {
   const { apiKey, model, baseUrl } = openAiConfig();
   // Time of day and weather, so suggestions fit the moment.
@@ -131,6 +134,7 @@ export async function runAgentTurn(opts: {
       // Never let the model call tools forever: the last round must answer in text.
       allowTools: round < MAX_TOOL_ROUNDS,
       callbacks: opts.callbacks,
+      feature: opts.feature ?? "chat",
     };
     let result: Awaited<ReturnType<typeof streamOnce>>;
     try {
@@ -248,6 +252,7 @@ async function streamOnce(opts: {
   signal: AbortSignal;
   allowTools: boolean;
   callbacks: AgentCallbacks;
+  feature: "chat" | "whatsapp";
 }): Promise<{ responseId: string; calls: FunctionCall[]; text: string }> {
   const res = await fetchWithRetry(
     `${opts.baseUrl}/responses`,
@@ -278,7 +283,7 @@ async function streamOnce(opts: {
   let buffer = "";
   let responseId = "";
   let text = "";
-  let completed: { id: string; output?: { type: string }[] } | null = null;
+  let completed: { id: string; output?: { type: string }[]; usage?: OpenAiUsage } | null = null;
 
   while (true) {
     const { done, value } = await reader.read();
@@ -295,7 +300,7 @@ async function streamOnce(opts: {
         .join("");
       if (!data || data === "[DONE]") continue;
 
-      let event: { type?: string; delta?: unknown; response?: { id: string; output?: { type: string }[] }; error?: { message?: string }; message?: string };
+      let event: { type?: string; delta?: unknown; response?: { id: string; output?: { type: string }[]; usage?: OpenAiUsage }; error?: { message?: string }; message?: string };
       try {
         event = JSON.parse(data);
       } catch {
@@ -324,6 +329,7 @@ async function streamOnce(opts: {
   }
 
   if (!completed) throw new Error("OpenAI stream ended without response.completed");
+  recordOpenAi(opts.feature, opts.model, completed.usage);
   const calls = (completed.output ?? []).filter((o): o is FunctionCall => o.type === "function_call");
   return { responseId: completed.id || responseId, calls, text };
 }
