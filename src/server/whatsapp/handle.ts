@@ -90,6 +90,7 @@ export async function handleIncomingText(waId: string, messageId: string, text: 
         lang,
         previousResponseId: session.response_id,
         signal: AbortSignal.timeout(50_000),
+        feature: "whatsapp",
         callbacks: {
           onResponseId: () => {},
           onText: () => {},

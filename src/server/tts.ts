@@ -1,6 +1,9 @@
 import "server-only";
 import type { Lang } from "@/lib/i18n";
 import { elevenLabsConfig } from "./env";
+import { recordElevenLabs } from "./usage";
+
+const TTS_MODEL = "eleven_flash_v2_5";
 
 export type Alignment = {
   characters: string[];
@@ -35,7 +38,7 @@ export async function synthesize(text: string, lang: Lang, signal?: AbortSignal)
       headers: { "Content-Type": "application/json", "xi-api-key": config.apiKey },
       body: JSON.stringify({
         text,
-        model_id: "eleven_flash_v2_5",
+        model_id: TTS_MODEL,
         language_code: lang,
         voice_settings: { stability: 0.5, similarity_boost: 0.75, style: 0.3, use_speaker_boost: true },
       }),
@@ -51,6 +54,7 @@ export async function synthesize(text: string, lang: Lang, signal?: AbortSignal)
     normalized_alignment?: Alignment | null;
   };
   if (!data.audio_base64) throw new TtsError(502, "ElevenLabs returned no audio");
+  recordElevenLabs("voce", TTS_MODEL, text.length);
   // `alignment` follows our original text; the normalized one spells numbers out.
   return { audio: data.audio_base64, alignment: data.alignment ?? data.normalized_alignment ?? null };
 }

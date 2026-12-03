@@ -2,6 +2,7 @@ import "server-only";
 import type { Lang } from "@/lib/i18n";
 import type { ActivityCard } from "@/lib/types";
 import { openAiConfig } from "../env";
+import { recordOpenAi, type OpenAiUsage } from "../usage";
 
 /**
  * When a card opens straight from our own search (no model turn), Taoleia
@@ -89,7 +90,7 @@ export async function streamCardIntro(opts: {
       for (const block of blocks) {
         const data = block.split(/\r?\n/).filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).join("");
         if (!data || data === "[DONE]") continue;
-        let event: { type?: string; delta?: unknown };
+        let event: { type?: string; delta?: unknown; response?: { usage?: OpenAiUsage } };
         try {
           event = JSON.parse(data);
         } catch {
@@ -99,6 +100,8 @@ export async function streamCardIntro(opts: {
           started = true;
           text += event.delta;
           opts.onText(event.delta);
+        } else if (event.type === "response.completed") {
+          recordOpenAi("scheda", model, event.response?.usage);
         } else if (event.type === "response.failed" || event.type === "error") {
           return text || null;
         }

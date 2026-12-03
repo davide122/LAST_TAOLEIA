@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { openAiConfig } from "../env";
+import { recordOpenAi, type OpenAiUsage } from "../usage";
 import type { FeedEntry } from "./parse";
 
 export const EVENT_CATEGORIES = ["musica", "teatro", "danza", "cinema", "mostra", "festa", "sagra", "sport", "visita", "altro"] as const;
@@ -93,7 +94,8 @@ export async function extractEntries(entries: FeedEntry[], today: string): Promi
     signal: AbortSignal.timeout(60_000),
   });
   if (!res.ok) throw new Error(`OpenAI feed extraction failed: HTTP ${res.status}`);
-  const data = (await res.json()) as { output?: { type: string; content?: { type: string; text?: string }[] }[] };
+  const data = (await res.json()) as { output?: { type: string; content?: { type: string; text?: string }[] }[]; usage?: OpenAiUsage };
+  recordOpenAi("rassegna", model, data.usage);
   const text = data.output?.flatMap((o) => (o.type === "message" ? (o.content ?? []) : [])).find((c) => c.type === "output_text")?.text;
   const parsed = Extracted.safeParse(text ? JSON.parse(text) : null);
   if (!parsed.success) throw new Error("OpenAI feed extraction returned an unexpected shape");

@@ -1,5 +1,6 @@
 import "server-only";
 import { openAiConfig } from "../env";
+import { recordOpenAi, type OpenAiUsage } from "../usage";
 import type { Lang } from "@/lib/i18n";
 
 const LANGUAGE_NAME: Record<Lang, string> = {
@@ -54,7 +55,8 @@ export async function translateFields<K extends string>(
   });
   if (!res.ok) throw new Error(`OpenAI translation failed: HTTP ${res.status} ${(await res.text()).slice(0, 200)}`);
 
-  const data = (await res.json()) as { output?: { type: string; content?: { type: string; text?: string }[] }[] };
+  const data = (await res.json()) as { output?: { type: string; content?: { type: string; text?: string }[] }[]; usage?: OpenAiUsage };
+  recordOpenAi("traduzioni", model, data.usage);
   const text = data.output
     ?.flatMap((o) => (o.type === "message" ? (o.content ?? []) : []))
     .find((c) => c.type === "output_text")?.text;
