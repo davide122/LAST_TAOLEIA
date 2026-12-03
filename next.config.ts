@@ -31,6 +31,11 @@ const nextConfig: NextConfig = {
       ...["/partner/:path*", "/api/partner/:path*"].map((source) => ({
         source, headers: [{ key: "Cache-Control", value: "private, no-store" }],
       })),
+      { source: "/prenotazioni/:path*", headers: [
+        { key: "Cache-Control", value: "private, no-store" },
+        { key: "Referrer-Policy", value: "strict-origin" },
+        { key: "X-Robots-Tag", value: "noindex, nofollow" },
+      ] },
       // The service worker must always be revalidated so updates reach visitors.
       { source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }] },
       // The old app's worker URL now serves a kill switch: it must never be cached either.

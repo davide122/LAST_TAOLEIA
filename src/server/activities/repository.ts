@@ -24,6 +24,7 @@ type ActivityRow = {
   category: string | null;
   kind?: PlaceKind | null;
   attributes?: unknown;
+  reservable: boolean;
   description: string | null;
   address: string | null;
   phone_number: string | null;
@@ -45,6 +46,7 @@ const SELECT_LOCALIZED = `
     COALESCE(NULLIF(t.name, ''), a.name)                         AS name,
     a.name                                                       AS base_name,
     a.category, a.kind, a.attributes,
+    a.attributes @> '{"reservable":true}'::jsonb AS reservable,
     COALESCE(NULLIF(t.description, ''), a.description)           AS description,
     a.address,
     a.phone_number,
@@ -138,6 +140,7 @@ export async function toCard(row: ActivityRow, lang: Lang): Promise<ActivityCard
     name: row.name.trim(),
     category: row.category,
     kind,
+    reservable: row.reservable === true,
     availability: availability.get(row.id) ?? { status: "open" },
     facts: placeFacts(kind, row.attributes ?? {}, lang),
     description: row.description,

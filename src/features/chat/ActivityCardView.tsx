@@ -12,7 +12,10 @@ type Props = {
   guidePlaying: boolean;
   guideLoading: boolean;
   onToggleGuide: () => void;
+  onBook: () => void;
 };
+
+const bookingButton = "rounded-full bg-terracotta-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:brightness-90";
 
 /**
  * In the chat: a compact, photo-first preview that does not push the
@@ -62,6 +65,7 @@ export function ActivityCardView(props: Props) {
           <AvailabilityBadge availability={card.availability} lang={card.lang} />
           {card.description && <p className="line-clamp-2 text-[15px] leading-relaxed text-lagoon-800">{card.description}</p>}
           <div className="flex flex-wrap gap-2">
+            {card.reservable && <button type="button" onClick={props.onBook} className={bookingButton}>{t.book}</button>}
             <button
               type="button"
               onClick={() => setOpen(true)}
@@ -80,7 +84,7 @@ export function ActivityCardView(props: Props) {
 }
 
 /** The full place, as a sheet rising over the page. Closes on backdrop, Escape or the close button. */
-function PlaceSheet({ card, guidePlaying, guideLoading, onToggleGuide, onClose }: Props & { onClose: () => void }) {
+function PlaceSheet({ card, guidePlaying, guideLoading, onToggleGuide, onBook, onClose }: Props & { onClose: () => void }) {
   const t = STRINGS[card.lang];
   const [expanded, setExpanded] = useState(false);
   const [photo, setPhoto] = useState(0);
@@ -218,9 +222,10 @@ function PlaceSheet({ card, guidePlaying, guideLoading, onToggleGuide, onClose }
           )}
         </div>
 
-        {(card.mapsUrl || card.phone || card.website) && (
-          <div className="flex shrink-0 gap-2 border-t border-lagoon-900/10 bg-sand-50/95 p-4 pb-[max(env(safe-area-inset-bottom),1rem)] backdrop-blur">
-            {card.mapsUrl && <ActionLink href={card.mapsUrl} label={t.directions} primary grow />}
+        {(card.reservable || card.mapsUrl || card.phone || card.website) && (
+          <div className="flex shrink-0 flex-wrap gap-2 border-t border-lagoon-900/10 bg-sand-50/95 p-4 pb-[max(env(safe-area-inset-bottom),1rem)] backdrop-blur">
+            {card.reservable && <button type="button" onClick={() => { onClose(); onBook(); }} className={`${bookingButton} grow`}>{t.book}</button>}
+            {card.mapsUrl && <ActionLink href={card.mapsUrl} label={t.directions} primary={!card.reservable} grow />}
             {card.phone && <ActionLink href={`tel:${card.phone.replace(/\s+/g, "")}`} label={t.call} grow />}
             {card.website && <ActionLink href={card.website} label={t.website} grow />}
           </div>
@@ -244,7 +249,7 @@ function PartnerBadge({ label, dark }: { label: string; dark?: boolean }) {
   );
 }
 
-function GuideButton({ card, guidePlaying, guideLoading, onToggleGuide, compact }: Props & { compact?: boolean }) {
+function GuideButton({ card, guidePlaying, guideLoading, onToggleGuide, compact }: Omit<Props, "onBook"> & { compact?: boolean }) {
   const t = STRINGS[card.lang];
   if (compact) {
     return (

@@ -23,6 +23,7 @@ export type ActivityCard = {
   audioGuideText: string | null;
   images: { url: string; alt: string | null }[];
   lang: Lang;
+  reservable: boolean;
   partner?: boolean;
   availability?: Availability;
   facts?: { label: string; value: string }[];

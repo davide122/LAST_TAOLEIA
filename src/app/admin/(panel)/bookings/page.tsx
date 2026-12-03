@@ -5,7 +5,7 @@ import { BookingFilters } from "@/server/bookings/input";
 import { listAdminBookings } from "@/server/bookings/repository";
 
 export default async function AdminBookingsPage({ searchParams }: PageProps<"/admin/bookings">) {
-  await requireAdminPage("admin");
+  await requireAdminPage();
   const filters = BookingFilters.parse(await searchParams);
   const rows = await listAdminBookings(filters);
   return <>

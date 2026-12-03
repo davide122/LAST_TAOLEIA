@@ -83,7 +83,8 @@ describe("partner authorization and tenancy", () => {
 
     const filters = BookingFilters.parse({});
     expect((await listPartnerBookings(authenticated, filters)).map((row) => row.id)).toEqual([own.booking.id]);
-    expect(await decideBooking(authenticated, other.booking.id, "declined")).toBeNull();
+    const actor = { via: "partner" as const, session: authenticated };
+    expect(await decideBooking(actor, other.booking.id, { decision: "declined" })).toBeNull();
     const { GET } = await import("@/app/api/partner/bookings/export/route");
     const exportResponse = await GET(new Request("https://taoleia.test/api/partner/bookings/export?activityId=1"));
     expect(exportResponse.headers.get("Cache-Control")).toBe("private, no-store");
@@ -91,8 +92,8 @@ describe("partner authorization and tenancy", () => {
     expect(csv).toContain(own.booking.visitor_name);
     expect(csv).not.toContain(other.booking.visitor_name);
     const results = await Promise.all([
-      decideBooking(authenticated, own.booking.id, "confirmed"),
-      decideBooking(authenticated, own.booking.id, "declined"),
+      decideBooking(actor, own.booking.id, { decision: "confirmed" }),
+      decideBooking(actor, own.booking.id, { decision: "declined" }),
     ]);
     expect(results.filter(Boolean)).toHaveLength(1);
   });

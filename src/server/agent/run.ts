@@ -18,7 +18,7 @@ const TOOLS = [
     type: "function",
     name: "open_activity_card",
     description:
-      "Opens the card of one specific place or business in Taormina from the That's Taormina database. Use only for a specific place, not for broad topics.",
+      "Opens the card of one specific place in Taormina. The result reports whether it accepts Taoleia booking requests (reservable).",
     parameters: {
       type: "object",
       properties: {
@@ -32,7 +32,7 @@ const TOOLS = [
   {
     type: "function",
     name: "suggest_places",
-    description: "Finds places in the That's Taormina guide for a broad request. Returns suggestions without opening cards.",
+    description: "Finds places for a broad request without opening cards. Each suggestion includes a boolean reservable flag for Taoleia booking requests.",
     parameters: {
       type: "object",
       properties: {
@@ -248,7 +248,8 @@ async function executeTool(call: FunctionCall, lang: Lang, callbacks: AgentCallb
     if (result.status === "found") {
       callbacks.onCard(result.card);
       // What opened, plus a few facts to say something specific about it (never contacts or links).
-      return { status: "found", id: result.card.id, name: result.card.name, category: result.card.category, availability: result.card.availability, facts: cardFacts(result.card) };
+      return { status: "found", id: result.card.id, name: result.card.name, category: result.card.category,
+        reservable: result.card.reservable, availability: result.card.availability, facts: cardFacts(result.card) };
     }
     if ("options" in result) callbacks.onSuggestions?.(result.options);
     return result;

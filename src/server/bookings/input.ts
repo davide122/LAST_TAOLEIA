@@ -6,8 +6,15 @@ import { dateInRome } from "../sponsorship/dates";
 
 const date = z.iso.date().refine((value) => value > "0000-12-31");
 export const BookingDate = date.refine((value) => value >= dateInRome());
-export const BookingStatuses = z.enum(["pending", "confirmed", "declined", "cancelled"]);
+export const BookingStatuses = z.enum(["pending", "confirmed", "declined", "cancelled", "expired"]);
 export const BookingDecision = z.enum(["confirmed", "declined"]);
+export type BookingDecision = z.infer<typeof BookingDecision>;
+export const BookingResponse = z.object({
+  decision: BookingDecision,
+  message: z.string().trim().max(300).optional(),
+  alternativeTime: z.union([z.literal(""), bookingTime]).optional(),
+});
+export type BookingResponse = z.infer<typeof BookingResponse>;
 export const BookingInput = z.object({
   requestKey: z.uuid().default(() => crypto.randomUUID()),
   activityId: EntityId,

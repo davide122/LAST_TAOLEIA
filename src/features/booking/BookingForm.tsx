@@ -11,7 +11,7 @@ export function BookingForm({ activityId, activityName, lang, onDone }: {
   activityId: number;
   activityName: string;
   lang: Lang;
-  onDone: () => void;
+  onDone: (status: "pending" | "emailUnavailable") => void;
 }) {
   const titleId = useId();
   const request = useRef<{ activityId: number; key: string } | null>(null);
@@ -54,8 +54,9 @@ export function BookingForm({ activityId, activityName, lang, onDone }: {
 
     if (response?.ok) {
       const result = await response.json().catch(() => null);
-      setStatus(result?.emailDelivered === false ? "emailUnavailable" : "pending");
-      onDone();
+      const outcome = result?.emailDelivered === false ? "emailUnavailable" : "pending";
+      setStatus(outcome);
+      onDone(outcome);
       return;
     }
     setStatus("idle");

@@ -21,6 +21,12 @@ describe("buildInstructions", () => {
     expect(p).not.toContain("{NAME}");
     expect(p).toContain("one concrete detail");
   });
+
+  it("offers booking for a reservable place when the visitor shows intent", () => {
+    const prompt = buildInstructions("it");
+    expect(prompt).toContain("offer to help book a suitable reservable place in one natural sentence");
+    expect(prompt).toContain("If the place is not reservable, never promise a booking. Suggest calling from its card.");
+  });
 });
 
 describe("speakable", () => {

@@ -10,16 +10,11 @@ export function PlaceAttributesFields({ kind, values, onChange, error }: {
   onChange: (key: string, value: PlaceAttributes[string] | undefined) => void;
   error: (key: string) => string | undefined;
 }) {
-  return Object.entries(fieldsForKind(kind)).map(([key, field]) => {
-    if (key === "reservable") {
-      return <div key={key} className="sm:col-span-2">
-        <label className="flex items-center gap-2 text-sm font-medium">
-          <input type="checkbox" checked={values.reservable === true} onChange={(e) => onChange(key, e.target.checked)} />
-          Prenotazioni da Taoleia attive
-        </label>
-      </div>;
-    }
-    if (key.startsWith("booking_") && values.reservable !== true) return null;
+  const fields = Object.entries(fieldsForKind(kind));
+  const bookingFields = fields.filter(([key]) => key.startsWith("booking_"));
+  const placeFields = fields.filter(([key]) => key !== "reservable" && !key.startsWith("booking_"));
+
+  function renderField([key, field]: typeof fields[number]) {
     const value = values[key];
     const label = field.label.it;
     const fieldError = error(`attributes.${key}`);
@@ -77,5 +72,18 @@ export function PlaceAttributesFields({ kind, values, onChange, error }: {
           onChange(key, !text ? undefined : field.input === "number" ? Number(text) : text);
         }} />
     </Field>;
-  });
+  }
+
+  return <>
+    {placeFields.map(renderField)}
+    <fieldset className="space-y-3 rounded-xl border border-lagoon-900/15 p-4 md:col-span-2">
+      <legend className="px-1 font-display text-xl">Prenotazioni</legend>
+      <label className="flex items-center gap-2 text-sm font-medium">
+        <input type="checkbox" checked={values.reservable === true} onChange={(e) => onChange("reservable", e.target.checked)} />
+        Accetta prenotazioni da Taoleia
+      </label>
+      <p className="text-sm text-lagoon-700">Le richieste arrivano via email. La struttura può confermare o rifiutare con i pulsanti del messaggio, senza accedere all’area partner.</p>
+      {values.reservable === true && <div className="grid gap-3 sm:grid-cols-2">{bookingFields.map(renderField)}</div>}
+    </fieldset>
+  </>;
 }

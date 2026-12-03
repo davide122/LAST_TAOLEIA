@@ -20,7 +20,7 @@ import {
   type Topic,
 } from "./text";
 
-type PlaceOption = { id: number; name: string; category: string | null; short_hint: string | null; availability: Availability };
+type PlaceOption = { id: number; name: string; category: string | null; short_hint: string | null; availability: Availability; reservable: boolean };
 
 export type SearchResult =
   | { status: "found"; card: ActivityCard }
@@ -171,6 +171,7 @@ async function rankOptions(
         id: row.id,
         name: row.name,
         category: row.category,
+        reservable: row.reservable === true,
         availability,
         short_hint: row.description?.replace(/\s+/g, " ").trim().slice(0, 120) || null,
       });

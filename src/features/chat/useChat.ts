@@ -10,7 +10,7 @@ export type ChatMessage =
   | { id: string; role: "user"; text: string }
   | { id: string; role: "assistant"; text: string; pending: boolean; error?: boolean }
   | { id: string; role: "card"; card: ActivityCard }
-  | { id: string; role: "booking"; activityId: number; activityName: string; done?: boolean }
+  | { id: string; role: "booking"; activityId: number; activityName: string; done?: "pending" | "emailUnavailable" }
   | { id: string; role: "itinerary"; itinerary: VisitorItinerary };
 
 const SESSION_KEY = "taoleia.session";
@@ -26,6 +26,10 @@ function loadSession(): Session {
 }
 
 const newId = () => Math.random().toString(36).slice(2, 10);
+
+function bookingMessage(activityId: number, activityName: string): ChatMessage {
+  return { id: newId(), role: "booking", activityId, activityName };
+}
 
 /**
  * Talks to /api/chat over Server-Sent Events. Conversation memory lives server
@@ -70,13 +74,18 @@ export function useChat(opts: {
 
     // Cards, booking forms and itineraries go right after the reply that produced them, in order.
     let inserted = 0;
-    const placeAfterReply = (item: ChatMessage) =>
+    const placeAfterReply = (item: ChatMessage) => {
+      const offset = inserted++;
       setMessages((all) => {
-        const i = all.findIndex((m) => m.id === assistantId);
-        if (i < 0) return [...all, item];
-        const at = i + 1 + inserted++;
-        return [...all.slice(0, at), item, ...all.slice(at)];
+        const active = item.role === "booking"
+          ? all.find((m) => m.role === "booking" && m.activityId === item.activityId && !m.done)
+          : undefined;
+        const messages = active ? all.filter((m) => m.id !== active.id) : all;
+        const i = messages.findIndex((m) => m.id === assistantId);
+        const at = i < 0 ? messages.length : i + 1 + offset;
+        return [...messages.slice(0, at), active ?? item, ...messages.slice(at)];
       });
+    };
 
     let full = "";
     let failed: ChatEvent | null = null;
@@ -130,7 +139,7 @@ export function useChat(opts: {
               placeAfterReply({ id: newId(), role: "card", card: event.card });
               break;
             case "booking":
-              placeAfterReply({ id: newId(), role: "booking", activityId: event.activityId, activityName: event.activityName });
+              placeAfterReply(bookingMessage(event.activityId, event.activityName));
               break;
             case "itinerary":
               placeAfterReply({ id: newId(), role: "itinerary", itinerary: event.itinerary });
@@ -184,25 +193,28 @@ export function useChat(opts: {
     setMessages([]);
   }, []);
 
-  /** Opens a place by id (a stop of an itinerary) without asking the model. */
-  const openCard = useCallback(async (activityId: number, lang: Lang) => {
+  /** Opens a place by id, optionally with its booking form for a WhatsApp link. */
+  const openCard = useCallback(async (activityId: number, lang: Lang, withBooking = false) => {
     const res = await fetch(`/api/activities/card?id=${activityId}&lang=${lang}`).catch(() => null);
     if (!res?.ok) return;
     const { card } = (await res.json()) as { card: ActivityCard };
-    setMessages((all) => [...all, { id: newId(), role: "card", card }]);
+    const message: ChatMessage = { id: newId(), role: "card", card };
+    const booking = withBooking && card.reservable ? [bookingMessage(card.id, card.name)] : [];
+    setMessages((all) => [...all, message, ...booking]);
   }, []);
 
-  const markBookingDone = useCallback((id: string) => {
-    setMessages((all) => all.map((m) => (m.id === id && m.role === "booking" ? { ...m, done: true } : m)));
+  const markBookingDone = useCallback((id: string, done: "pending" | "emailUnavailable") => {
+    setMessages((all) => all.map((m) => (m.id === id && m.role === "booking" ? { ...m, done } : m)));
   }, []);
 
-  /** Shows the booking form for a place directly (a link from WhatsApp: /?book=<id>). */
-  const showBooking = useCallback(async (activityId: number, lang: Lang) => {
-    const res = await fetch(`/api/activities/card?id=${activityId}&lang=${lang}`).catch(() => null);
-    if (!res?.ok) return;
-    const { card } = (await res.json()) as { card: ActivityCard };
-    setMessages((all) => [...all, { id: newId(), role: "card", card }, { id: newId(), role: "booking", activityId, activityName: card.name }]);
+  const openBooking = useCallback((card: ActivityCard) => {
+    if (!card.reservable) return;
+    const message = bookingMessage(card.id, card.name);
+    setMessages((all) => {
+      const active = all.find((m) => m.role === "booking" && m.activityId === card.id && !m.done);
+      return active ? [...all.filter((m) => m.id !== active.id), active] : [...all, message];
+    });
   }, []);
 
-  return { messages, busy, send, reset, openCard, markBookingDone, showBooking };
+  return { messages, busy, send, reset, openCard, openBooking, markBookingDone };
 }
