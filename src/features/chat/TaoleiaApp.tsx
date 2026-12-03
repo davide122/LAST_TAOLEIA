@@ -163,10 +163,15 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
   const endRef = useRef<HTMLDivElement>(null);
   const last = chat.messages[chat.messages.length - 1];
   const lastLength = last?.role === "assistant" ? last.text.length : 0;
+  // A long itinerary is read from its title: stop at its top instead of the end of the conversation.
+  const lastUser = chat.messages.findLastIndex((m) => m.role === "user");
+  const itineraryId = chat.messages.slice(lastUser + 1).find((m) => m.role === "itinerary")?.id;
   useEffect(() => {
     if (chat.messages.length === 0) return;
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [chat.messages.length, lastLength]);
+    const itinerary = itineraryId ? document.getElementById(`itinerary-${itineraryId}`) : null;
+    if (itinerary) itinerary.scrollIntoView({ behavior: "smooth", block: "start" });
+    else endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [chat.messages.length, lastLength, itineraryId]);
 
   const t = STRINGS[lang];
   const conversationStarted = chat.messages.some((m) => m.role === "user");
@@ -274,7 +279,7 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
               }
               if (m.role === "itinerary") {
                 return (
-                  <div key={m.id} className="animate-[cardIn_.45s_cubic-bezier(.2,.8,.2,1)]">
+                  <div key={m.id} id={`itinerary-${m.id}`} className="scroll-mt-2 animate-[cardIn_.45s_cubic-bezier(.2,.8,.2,1)]">
                     <ItineraryCard itinerary={m.itinerary} lang={lang} onOpenPlace={(id) => void chat.openCard(id, lang)}
                       onOpenMap={(id) => { setMapRoute(id); setTab("map"); }} />
                   </div>
