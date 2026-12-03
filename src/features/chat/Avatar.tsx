@@ -18,6 +18,8 @@ import { drawMouth, POSES, type MouthPose } from "./mouthRig";
 
 const SOURCE = 720; // the rest pose is 720x720
 const FOCUS_Y = 0.2; // keep her face in view when the stage crops the image
+const COMPACT_ZOOM = 1.6;
+const COMPACT_FOCUS_Y = 0.27;
 const PATCH = { w: 140, h: 100 };
 const EYES_AT = { x: 290, y: 140 };
 const SPRITE_ROW = { eyesHalf: 8, eyesClosed: 9 }; // rows of /taoleia-visemes.webp
@@ -36,6 +38,8 @@ function loadImage(src: string): Promise<HTMLImageElement> {
     img.src = src;
   });
 }
+
+let assets: Promise<readonly [HTMLImageElement, HTMLImageElement]> | undefined;
 
 /** Cuts one eye row from the sprite and fades its edges into the face. */
 function featheredEyes(sprite: HTMLImageElement, row: number): HTMLCanvasElement {
@@ -57,18 +61,30 @@ function featheredEyes(sprite: HTMLImageElement, row: number): HTMLCanvasElement
   return c;
 }
 
-export function Avatar({ speaking, thinking }: { speaking: boolean; thinking: boolean }) {
+export function Avatar({
+  speaking,
+  thinking = false,
+  compact = false,
+  onFrame,
+}: {
+  speaking: boolean;
+  thinking?: boolean;
+  compact?: boolean;
+  onFrame: (time: number) => void;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const speakingRef = useRef(speaking);
+  const animate = !compact || speaking;
   useEffect(() => {
     speakingRef.current = speaking;
   }, [speaking]);
 
   useEffect(() => {
+    if (!animate) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
 
     let cancelled = false;
     let raf = 0;
@@ -91,9 +107,9 @@ export function Avatar({ speaking, thinking }: { speaking: boolean; thinking: bo
       const { width, height } = canvas.getBoundingClientRect();
       canvas.width = Math.max(1, Math.round(width * dpr));
       canvas.height = Math.max(1, Math.round(height * dpr));
-      scale = Math.max(canvas.width / SOURCE, canvas.height / SOURCE);
+      scale = Math.max(canvas.width / SOURCE, canvas.height / SOURCE) * (compact ? COMPACT_ZOOM : 1);
       offX = (canvas.width - SOURCE * scale) / 2;
-      offY = (canvas.height - SOURCE * scale) * FOCUS_Y;
+      offY = (canvas.height - SOURCE * scale) * (compact ? COMPACT_FOCUS_Y : FOCUS_Y);
       dirty = true;
     };
     const observer = new ResizeObserver(resize);
@@ -111,9 +127,8 @@ export function Avatar({ speaking, thinking }: { speaking: boolean; thinking: bo
       return energy;
     };
 
-    const targetViseme = (): Viseme => {
-      const clock = voiceClock();
-      if (!clock || !speakingRef.current) return "rest";
+    const targetViseme = (clock: ReturnType<typeof voiceClock>): Viseme => {
+      if (!clock) return "rest";
       // Lips get ready slightly before the sound (and audio output has latency): look ahead.
       if (clock.timeline?.length) return visemeAt(clock.timeline, clock.time + LOOKAHEAD_S);
       // No timings (e.g. an older server): approximate from loudness.
@@ -127,11 +142,13 @@ export function Avatar({ speaking, thinking }: { speaking: boolean; thinking: bo
 
     const frame = (now: number) => {
       if (cancelled) return;
+      const clock = speakingRef.current ? voiceClock() : null;
+      if (clock) onFrame(clock.time);
       const dt = Math.min(64, now - last);
       last = now;
 
-      if (rest) {
-        const shape = POSES[targetViseme()]!;
+      if (rest && ctx && !reducedMotion.matches) {
+        const shape = POSES[targetViseme(clock)]!;
         const e = readEnergy(dt);
         // Stressed syllables open wider, weak ones less, instead of one fixed size per letter.
         const intensity = e === null ? 1 : 0.75 + 0.6 * e;
@@ -154,7 +171,7 @@ export function Avatar({ speaking, thinking }: { speaking: boolean; thinking: bo
           dirty = false;
           lastPaint = now;
           const breath = (1 + Math.sin((now / BREATH_MS) * Math.PI * 2)) / 2;
-          const zoom = 1.008 + 0.004 * breath; // a little overscan so motion never reveals an edge
+          const zoom = compact ? 1 : 1.008 + 0.004 * breath; // a little overscan for the large portrait
           const nod = (e ?? 0) * NOD_PX;
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -175,7 +192,7 @@ export function Avatar({ speaking, thinking }: { speaking: boolean; thinking: bo
       raf = requestAnimationFrame(frame);
     };
 
-    Promise.all([loadImage("/taoleia-rest.webp"), loadImage("/taoleia-visemes.webp")])
+    (assets ??= Promise.all([loadImage("/taoleia-rest.webp"), loadImage("/taoleia-visemes.webp")]))
       .then(([restImg, sprite]) => {
         if (cancelled) return;
         rest = restImg;
@@ -183,7 +200,10 @@ export function Avatar({ speaking, thinking }: { speaking: boolean; thinking: bo
         eyesClosed = featheredEyes(sprite, SPRITE_ROW.eyesClosed);
         dirty = true;
       })
-      .catch((err) => console.warn("[avatar] assets failed to load", err));
+      .catch((err) => {
+        assets = undefined;
+        console.warn("[avatar] assets failed to load", err);
+      });
     raf = requestAnimationFrame(frame);
 
     return () => {
@@ -191,20 +211,21 @@ export function Avatar({ speaking, thinking }: { speaking: boolean; thinking: bo
       cancelAnimationFrame(raf);
       observer.disconnect();
     };
-  }, []);
+  }, [animate, compact, onFrame]);
 
   return (
-    <div className="relative size-full overflow-hidden rounded-[2rem] bg-lagoon-900 shadow-2xl shadow-black/40">
+    <span className={`relative block size-full overflow-hidden bg-lagoon-900 ${compact ? "rounded-full" : "rounded-[2rem] shadow-2xl shadow-black/40"}`}>
       {/* The still pose shows instantly, before the canvas has its assets. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/taoleia-rest.webp" alt="" aria-hidden fetchPriority="high" decoding="async" className="absolute inset-0 size-full object-cover object-[50%_20%]" />
-      <canvas ref={canvasRef} role="img" aria-label="Taoleia" className="absolute inset-0 size-full" />
-      <div
+      <canvas ref={canvasRef} role={compact ? undefined : "img"} aria-label={compact ? undefined : "Taoleia"}
+        aria-hidden={compact || undefined} className="taoleia-avatar-canvas absolute inset-0 size-full" hidden={!animate} />
+      {!compact && <span
         aria-hidden
         className={`pointer-events-none absolute inset-0 rounded-[2rem] ring-2 ring-inset transition duration-500 ${
           speaking ? "ring-terracotta-400/80" : "ring-sand-50/10"
         }`}
-      />
+      />}
       {thinking && !speaking && (
         <span className="absolute bottom-4 left-1/2 flex -translate-x-1/2 gap-1.5 rounded-full bg-lagoon-950/60 px-3 py-2 backdrop-blur" aria-hidden>
           {[0, 1, 2].map((i) => (
@@ -212,6 +233,6 @@ export function Avatar({ speaking, thinking }: { speaking: boolean; thinking: bo
           ))}
         </span>
       )}
-    </div>
+    </span>
   );
 }

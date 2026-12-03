@@ -9,10 +9,10 @@ import { useLocalSetting } from "@/lib/use-local-setting";
 import { ActivityCardView } from "./ActivityCardView";
 import { BookingForm } from "../booking/BookingForm";
 import { ItineraryCard } from "../itinerary/ItineraryCard";
-import { Avatar } from "./Avatar";
 import { Composer } from "./Composer";
-import { LanguageGate, LanguageSelect } from "./LanguagePicker";
+import { LanguageGate } from "./LanguagePicker";
 import { MessageText } from "./MessageText";
+import { VoiceStage } from "./VoiceStage";
 import { useChat } from "./useChat";
 import { speakable, useVoice, VOICE_VERSION } from "./useVoice";
 import { captureSource } from "./source";
@@ -179,46 +179,7 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
         <div className="absolute inset-0 bg-gradient-to-b from-lagoon-950/60 via-lagoon-900/80 to-lagoon-950" />
       </div>
 
-      <section aria-label="Taoleia" className="taoleia-stage relative min-h-0 min-w-0">
-        {tab === "chat" && (
-          <div className="taoleia-stage-portrait h-full px-3 pt-[max(env(safe-area-inset-top),0.75rem)] lg:p-6">
-            <Avatar speaking={voice.speaking} thinking={chat.busy} />
-          </div>
-        )}
-
-        <header className="taoleia-header absolute flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div className="taoleia-header-portrait overflow-hidden rounded-full ring-1 ring-sand-100/25" aria-hidden>
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/taoleia-rest.webp" alt="" className="size-full object-cover" />
-            </div>
-            <div>
-              <p className="font-display text-2xl leading-none drop-shadow">Taoleia</p>
-              <p className="text-xs text-sand-100/80 drop-shadow">That&apos;s Taormina</p>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={voice.toggle}
-              aria-pressed={voice.enabled}
-              aria-label={voice.enabled ? t.voiceOn : t.voiceOff}
-              title={voice.enabled ? t.voiceOn : t.voiceOff}
-              className="grid size-10 place-items-center rounded-full bg-sand-50/10 ring-1 ring-sand-50/15 transition hover:bg-sand-50/20"
-            >
-              <svg viewBox="0 0 24 24" className="size-5 fill-none stroke-current stroke-2" aria-hidden>
-                <path d="M11 5 6 9H3v6h3l5 4z" strokeLinejoin="round" />
-                {voice.enabled ? (
-                  <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" strokeLinecap="round" />
-                ) : (
-                  <path d="m16 9 6 6m0-6-6 6" strokeLinecap="round" />
-                )}
-              </svg>
-            </button>
-            <LanguageSelect lang={lang} onChange={changeLanguage} />
-          </div>
-        </header>
-      </section>
+      <VoiceStage lang={lang} tab={tab} thinking={chat.busy} voice={voice} onLanguageChange={changeLanguage} />
 
       <div className={`flex min-h-0 min-w-0 flex-col ${tab === "chat" ? "lg:pt-6" : ""}`}>
       {!online && (

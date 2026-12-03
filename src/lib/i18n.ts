@@ -40,6 +40,8 @@ type Dict = {
   map: string;
   voiceOn: string;
   voiceOff: string;
+  stopVoice: string;
+  captions: string;
   thinking: string;
   error: string;
   rateLimited: string;
@@ -84,6 +86,8 @@ export const STRINGS: Record<Lang, Dict> = {
     map: "Mappa",
     voiceOn: "Voce attiva",
     voiceOff: "Voce disattivata",
+    stopVoice: "Ferma la voce di Taoleia",
+    captions: "Sottotitoli",
     thinking: "Taoleia sta pensando",
     error: "Mi dispiace, c'è stato un problema. Riprova tra qualche secondo.",
     rateLimited: "Stai andando un po' veloce. Riprova tra qualche secondo.",
@@ -126,6 +130,8 @@ export const STRINGS: Record<Lang, Dict> = {
     map: "Map",
     voiceOn: "Voice on",
     voiceOff: "Voice off",
+    stopVoice: "Stop Taoleia’s voice",
+    captions: "Subtitles",
     thinking: "Taoleia is thinking",
     error: "Sorry, something went wrong. Please try again in a moment.",
     rateLimited: "You're going a little fast. Please try again in a few seconds.",
@@ -168,6 +174,8 @@ export const STRINGS: Record<Lang, Dict> = {
     map: "Carte",
     voiceOn: "Voix activée",
     voiceOff: "Voix désactivée",
+    stopVoice: "Arrêter la voix de Taoleia",
+    captions: "Sous-titres",
     thinking: "Taoleia réfléchit",
     error: "Désolé, un problème est survenu. Réessaie dans quelques secondes.",
     rateLimited: "Tu vas un peu vite. Réessaie dans quelques secondes.",
@@ -210,6 +218,8 @@ export const STRINGS: Record<Lang, Dict> = {
     map: "Mapa",
     voiceOn: "Voz activada",
     voiceOff: "Voz desactivada",
+    stopVoice: "Detener la voz de Taoleia",
+    captions: "Subtítulos",
     thinking: "Taoleia está pensando",
     error: "Lo siento, ocurrió un problema. Vuelve a intentarlo en unos segundos.",
     rateLimited: "Vas un poco rápido. Inténtalo de nuevo en unos segundos.",
@@ -252,6 +262,8 @@ export const STRINGS: Record<Lang, Dict> = {
     map: "Karte",
     voiceOn: "Stimme an",
     voiceOff: "Stimme aus",
+    stopVoice: "Taoleias Stimme stoppen",
+    captions: "Untertitel",
     thinking: "Taoleia denkt nach",
     error: "Entschuldigung, es ist ein Problem aufgetreten. Bitte versuche es gleich noch einmal.",
     rateLimited: "Du bist etwas schnell. Bitte versuche es in ein paar Sekunden erneut.",

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "@/lib/i18n";
 import { useLocalSetting } from "@/lib/use-local-setting";
+import { buildCaptionTrack, captionAt } from "./captions";
 import { buildTimeline, type Alignment, type Segment } from "./visemes";
 
 /** Text the model marks as _keyword_ is shown as a chip but read without underscores. */
@@ -27,14 +28,19 @@ export function sentenceUrl(text: string, lang: Lang): string {
 let sharedAudio: HTMLAudioElement | null = null;
 const getAudio = () => (sharedAudio ??= new Audio());
 
-// Mouth-shape timeline of the clip currently loaded, from ElevenLabs character timings.
-let currentTimeline: Segment[] | null = null;
+type Speech = { audio: string; alignment: Alignment | null };
+let currentClip: { timeline: Segment[] | null; captions: ReturnType<typeof buildCaptionTrack> } | null = null;
 
 /** Where the voice is right now and which mouth shapes it needs; null when silent. */
 export function voiceClock(): { time: number; timeline: Segment[] | null } | null {
   const audio = sharedAudio;
   if (!audio || audio.paused || audio.ended) return null;
-  return { time: audio.currentTime, timeline: currentTimeline };
+  return { time: audio.currentTime, timeline: currentClip?.timeline ?? null };
+}
+
+/** Read the caption with the same audio time sampled for the mouth rig. */
+export function voiceCaption(time: number) {
+  return currentClip ? captionAt(currentClip.captions, time) : null;
 }
 
 function base64ToBlob(b64: string, type: string): Blob {
@@ -104,16 +110,33 @@ export function useVoice() {
     requestRef.current = null;
     const audio = sharedAudio;
     if (audio) {
+      audio.onplaying = audio.onwaiting = audio.onpause = audio.onended = audio.onerror = null;
       audio.pause();
       audio.removeAttribute("src");
       audio.load();
     }
     if (urlRef.current) URL.revokeObjectURL(urlRef.current);
     urlRef.current = null;
+    currentClip = null;
     setSpeaking(false);
     setActive(false);
     setActiveKey(null);
     setLoadingKey(null);
+  }, []);
+
+  const loadClip = useCallback((text: string, data: Speech) => {
+    if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+    const url = URL.createObjectURL(base64ToBlob(data.audio, "audio/mpeg"));
+    urlRef.current = url;
+    currentClip = {
+      timeline: data.alignment ? buildTimeline(data.alignment) : null,
+      captions: buildCaptionTrack(text, data.alignment),
+    };
+    const audio = getAudio();
+    audio.src = url;
+    audio.onplaying = () => setSpeaking(true);
+    audio.onwaiting = audio.onpause = () => setSpeaking(false);
+    return audio;
   }, []);
 
   const speak = useCallback(
@@ -145,17 +168,11 @@ export function useVoice() {
                 signal: controller.signal,
               });
         if (!res.ok) throw new Error(`TTS HTTP ${res.status}`);
-        const data = (await res.json()) as { audio: string; alignment: Alignment | null };
+        const data = (await res.json()) as Speech;
         if (controller.signal.aborted) return;
-        const blob = base64ToBlob(data.audio, "audio/mpeg");
-        currentTimeline = data.alignment ? buildTimeline(data.alignment) : null;
-
-        const url = URL.createObjectURL(blob);
-        urlRef.current = url;
-        const audio = getAudio();
-        audio.src = url;
-        audio.onplay = () => setSpeaking(true);
+        const audio = loadClip(clean, data);
         audio.onended = audio.onerror = () => {
+          currentClip = null;
           setSpeaking(false);
           setActive(false);
           setActiveKey(null);
@@ -163,16 +180,20 @@ export function useVoice() {
         setActiveKey(key);
         await audio.play();
       } catch (err) {
-        if (!controller.signal.aborted) console.warn("[voice]", err);
+        if (controller.signal.aborted) return;
+        console.warn("[voice]", err);
+        currentClip = null;
         setSpeaking(false);
         setActive(false);
         setActiveKey(null);
       } finally {
-        if (requestRef.current === controller) requestRef.current = null;
-        setLoadingKey((k) => (k === key ? null : k));
+        if (requestRef.current === controller) {
+          requestRef.current = null;
+          setLoadingKey(null);
+        }
       }
     },
-    [enabled, stop],
+    [enabled, loadClip, stop],
   );
 
   /**
@@ -188,28 +209,36 @@ export function useVoice() {
       const controller = new AbortController();
       requestRef.current = controller;
       setActive(true);
-      const pending: Promise<{ audio: string; alignment: Alignment | null } | null>[] = [];
+      const pending: { text: string; speech: Promise<Speech | null> }[] = [];
       let closed = false;
       let playing = false;
       let wake: (() => void) | null = null;
+      controller.signal.addEventListener("abort", () => wake?.(), { once: true });
 
       // GET per sentence: identical sentences are served from the CDN cache, paid for once.
-      const fetchSpeech = (text: string) =>
+      const fetchSpeech = (text: string): Promise<Speech | null> =>
         fetch(sentenceUrl(text, lang), { signal: controller.signal })
           .then((r) => (r.ok ? r.json() : null))
           .catch(() => null);
 
-      const playOne = (data: { audio: string; alignment: Alignment | null }) =>
+      const playOne = (text: string, data: Speech) =>
         new Promise<void>((resolve) => {
-          if (urlRef.current) URL.revokeObjectURL(urlRef.current);
-          const url = URL.createObjectURL(base64ToBlob(data.audio, "audio/mpeg"));
-          urlRef.current = url;
-          currentTimeline = data.alignment ? buildTimeline(data.alignment) : null;
-          const audio = getAudio();
-          audio.src = url;
-          audio.onplay = () => setSpeaking(true);
-          audio.onended = audio.onerror = () => resolve();
-          audio.play().catch(() => resolve());
+          const audio = loadClip(text, data);
+          let finished = false;
+          const finish = () => {
+            if (finished) return;
+            finished = true;
+            controller.signal.removeEventListener("abort", finish);
+            if (!controller.signal.aborted) {
+              audio.onended = audio.onerror = null;
+              currentClip = null;
+              setSpeaking(false);
+            }
+            resolve();
+          };
+          controller.signal.addEventListener("abort", finish, { once: true });
+          audio.onended = audio.onerror = finish;
+          void audio.play().catch(finish);
         });
 
       const loop = async () => {
@@ -222,8 +251,10 @@ export function useVoice() {
             await new Promise<void>((r) => (wake = r));
             continue;
           }
-          const data = await next;
-          if (data && !controller.signal.aborted) await playOne(data);
+          const data = await next.speech;
+          if (data && !controller.signal.aborted) {
+            await playOne(next.text, data).catch((err) => console.warn("[voice]", err));
+          }
         }
         playing = false;
         if (!controller.signal.aborted) {
@@ -237,7 +268,7 @@ export function useVoice() {
         push(sentence: string) {
           const clean = speakable(sentence);
           if (!clean || controller.signal.aborted) return;
-          pending.push(fetchSpeech(clean));
+          pending.push({ text: clean, speech: fetchSpeech(clean) });
           if (!playing) void loop();
           wake?.();
           wake = null;
@@ -250,7 +281,7 @@ export function useVoice() {
         },
       };
     },
-    [enabled, stop],
+    [enabled, loadClip, stop],
   );
 
   const toggle = useCallback(() => {
