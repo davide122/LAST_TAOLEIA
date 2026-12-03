@@ -634,3 +634,69 @@ export const OFFER_REMAINING: Record<Lang, (count: number) => string> = {
   es: (n) => n === 1 ? "1 uso restante" : `${n} usos restantes`,
   de: (n) => n === 1 ? "1 Einlösung verfügbar" : `${n} Einlösungen verfügbar`,
 };
+
+type PublicPageCopy = {
+  place: string; itinerary: string; event: string; location: string; availability: string; availableToday: string;
+  ask: string; askPlace: string; planItinerary: string; askEvent: string; openApp: string; venue: string; source: string;
+  skip: string; notFound: string;
+  planQuestion: (title: string) => string; eventQuestion: (title: string) => string;
+  meta: Record<"place" | "itinerary" | "event", string>;
+};
+
+export const PUBLIC_PAGE: Record<Lang, PublicPageCopy> = {
+  en: {
+    place: "Place", itinerary: "Itinerary", event: "Event", location: "Taormina, Sicily",
+    availability: "Today", availableToday: "No closure reported today", ask: "Ask Taoleia",
+    askPlace: "Ask Taoleia about this place", planItinerary: "Plan it with Taoleia", askEvent: "Ask Taoleia about this event",
+    openApp: "Open in the app", venue: "Venue", source: "Source", skip: "Skip to content", notFound: "This page is unavailable.",
+    planQuestion: (title) => `Help me plan the itinerary “${title}”.`,
+    eventQuestion: (title) => `Tell me about the event “${title}”.`,
+    meta: { place: "Discover this place in Taormina with Taoleia.", itinerary: "Explore this Taormina itinerary with Taoleia.", event: "Discover this upcoming event in Taormina with Taoleia." },
+  },
+  it: {
+    place: "Luogo", itinerary: "Itinerario", event: "Evento", location: "Taormina, Sicilia",
+    availability: "Oggi", availableToday: "Nessuna chiusura segnalata oggi", ask: "Chiedi a Taoleia",
+    askPlace: "Chiedi a Taoleia di questo luogo", planItinerary: "Pianifica con Taoleia", askEvent: "Chiedi a Taoleia di questo evento",
+    openApp: "Apri nell’app", venue: "Luogo dell’evento", source: "Fonte", skip: "Vai al contenuto", notFound: "Questa pagina non è disponibile.",
+    planQuestion: (title) => `Aiutami a pianificare l’itinerario «${title}».`,
+    eventQuestion: (title) => `Parlami dell’evento «${title}».`,
+    meta: { place: "Scopri questo luogo a Taormina con Taoleia.", itinerary: "Esplora questo itinerario a Taormina con Taoleia.", event: "Scopri questo evento in programma a Taormina con Taoleia." },
+  },
+  fr: {
+    place: "Lieu", itinerary: "Itinéraire", event: "Événement", location: "Taormine, Sicile",
+    availability: "Aujourd’hui", availableToday: "Aucune fermeture signalée aujourd’hui", ask: "Demandez à Taoleia",
+    askPlace: "Interrogez Taoleia sur ce lieu", planItinerary: "Planifiez avec Taoleia", askEvent: "Interrogez Taoleia sur cet événement",
+    openApp: "Ouvrir dans l’application", venue: "Lieu de l’événement", source: "Source", skip: "Aller au contenu", notFound: "Cette page est indisponible.",
+    planQuestion: (title) => `Aide-moi à planifier l’itinéraire « ${title} ».`,
+    eventQuestion: (title) => `Parle-moi de l’événement « ${title} ».`,
+    meta: { place: "Découvrez ce lieu à Taormine avec Taoleia.", itinerary: "Explorez cet itinéraire à Taormine avec Taoleia.", event: "Découvrez cet événement à venir à Taormine avec Taoleia." },
+  },
+  es: {
+    place: "Lugar", itinerary: "Itinerario", event: "Evento", location: "Taormina, Sicilia",
+    availability: "Hoy", availableToday: "No se han indicado cierres para hoy", ask: "Pregunta a Taoleia",
+    askPlace: "Pregunta a Taoleia por este lugar", planItinerary: "Planifica con Taoleia", askEvent: "Pregunta a Taoleia por este evento",
+    openApp: "Abrir en la aplicación", venue: "Lugar del evento", source: "Fuente", skip: "Ir al contenido", notFound: "Esta página no está disponible.",
+    planQuestion: (title) => `Ayúdame a planificar el itinerario «${title}».`,
+    eventQuestion: (title) => `Háblame del evento «${title}».`,
+    meta: { place: "Descubre este lugar de Taormina con Taoleia.", itinerary: "Explora este itinerario en Taormina con Taoleia.", event: "Descubre este próximo evento en Taormina con Taoleia." },
+  },
+  de: {
+    place: "Ort", itinerary: "Route", event: "Veranstaltung", location: "Taormina, Sizilien",
+    availability: "Heute", availableToday: "Heute ist keine Schließung gemeldet", ask: "Frag Taoleia",
+    askPlace: "Frag Taoleia nach diesem Ort", planItinerary: "Mit Taoleia planen", askEvent: "Frag Taoleia nach dieser Veranstaltung",
+    openApp: "In der App öffnen", venue: "Veranstaltungsort", source: "Quelle", skip: "Zum Inhalt", notFound: "Diese Seite ist nicht verfügbar.",
+    planQuestion: (title) => `Hilf mir, die Route „${title}“ zu planen.`,
+    eventQuestion: (title) => `Erzähl mir von der Veranstaltung „${title}“.`,
+    meta: { place: "Entdecke diesen Ort in Taormina mit Taoleia.", itinerary: "Entdecke diese Route durch Taormina mit Taoleia.", event: "Entdecke diese kommende Veranstaltung in Taormina mit Taoleia." },
+  },
+};
+
+type ShareCopy = { share: string; copy: string; copied: string; manual: string; email: string; text: (title: string) => string };
+
+export const SHARE: Record<Lang, ShareCopy> = {
+  en: { share: "Share", copy: "Copy link", copied: "Link copied", manual: "Select and copy the link.", email: "Email", text: (t) => `${t} — found with Taoleia, the voice guide of Taormina` },
+  it: { share: "Condividi", copy: "Copia il link", copied: "Link copiato", manual: "Seleziona e copia il link.", email: "Email", text: (t) => `${t} — scoperto con Taoleia, la guida vocale di Taormina` },
+  fr: { share: "Partager", copy: "Copier le lien", copied: "Lien copié", manual: "Sélectionnez et copiez le lien.", email: "E-mail", text: (t) => `${t} — à découvrir avec Taoleia, le guide vocal de Taormine` },
+  es: { share: "Compartir", copy: "Copiar enlace", copied: "Enlace copiado", manual: "Selecciona y copia el enlace.", email: "Correo", text: (t) => `${t} — descubierto con Taoleia, la guía de voz de Taormina` },
+  de: { share: "Teilen", copy: "Link kopieren", copied: "Link kopiert", manual: "Wähle den Link aus und kopiere ihn.", email: "E-Mail", text: (t) => `${t} — entdeckt mit Taoleia, dem Sprachguide für Taormina` },
+};

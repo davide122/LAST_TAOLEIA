@@ -6,6 +6,7 @@ import type { PlaceKind } from "./place-kinds";
 /** Public shape of an activity card, as sent to the browser. */
 export type ActivityCard = {
   id: number;
+  slug?: string;
   name: string;
   category: string | null;
   kind?: PlaceKind | null;
@@ -53,6 +54,7 @@ export type VisitorItineraryStop = {
   start: string | null;
   end: string | null;
   activityId?: number;
+  activitySlug?: string;
   description?: string;
   duration: number | null;
   price: number | null;

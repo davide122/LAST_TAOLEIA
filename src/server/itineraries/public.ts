@@ -56,7 +56,7 @@ export async function loadPublishedItineraries(lang: Lang, ids: number[] | null 
        FROM itineraries i LEFT JOIN LATERAL (
          SELECT jsonb_agg(jsonb_build_object('id', s.id, 'stop', to_jsonb(s) - 'id', 'place',
                    CASE WHEN a.id IS NOT NULL THEN jsonb_build_object(
-                     'id', a.id, 'name', COALESCE(NULLIF(t.name, ''), a.name),
+                     'id', a.id, 'baseName', a.name, 'name', COALESCE(NULLIF(t.name, ''), a.name),
                      'latitude', a.latitude, 'longitude', a.longitude, 'google_maps_url', a.google_maps_url,
                      'address', a.address, 'opening_hours', a.opening_hours,
                      'image', (SELECT image_url FROM activity_images WHERE activity_id = a.id AND NULLIF(image_url, '') IS NOT NULL

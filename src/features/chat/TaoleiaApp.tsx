@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useRef, useState } from "react";
 import { BOOKING, DEFAULT_LANG, isLang, NEWSLETTER, STRINGS, type Lang } from "@/lib/i18n";
 import { ServiceWorker, useOnline } from "../pwa/ServiceWorker";
 import { useLocalSetting } from "@/lib/use-local-setting";
@@ -17,6 +17,7 @@ import { useChat } from "./useChat";
 import { speakable, useVoice, VOICE_VERSION } from "./useVoice";
 import { captureSource } from "./source";
 import { textFingerprint } from "@/lib/hash";
+import { publicId } from "@/lib/public-links";
 import type { ActivityCard } from "@/lib/types";
 
 // Leaflet touches `window`, so the map only ever renders in the browser.
@@ -50,6 +51,10 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
   const needsLanguage = storedLang === null || (storedLang !== undefined && !isLang(storedLang));
   const [tab, setTab] = useState<Tab>("chat");
   const [mapRoute, setMapRoute] = useState<number>();
+  const openItineraryMap = useCallback((id: number) => {
+    setMapRoute(id);
+    setTab("map");
+  }, []);
   const voice = useVoice();
   const online = useOnline();
 
@@ -83,10 +88,9 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
 
     const url = new URL(window.location.href);
     const linkLang = url.searchParams.get("lang");
-    const bookingId = Number(url.searchParams.get("book"));
-    const placeId = bookingId || Number(url.searchParams.get("place"));
-    const hasPlace = Number.isSafeInteger(placeId) && placeId > 0 && placeId <= 2147483647;
-    if (!linkLanguageApplied.current && (!kiosk || hasPlace) && isLang(linkLang)) {
+    const bookingId = publicId(url.searchParams.get("book") ?? "");
+    const placeId = bookingId ?? publicId(url.searchParams.get("place") ?? "");
+    if (!linkLanguageApplied.current && (!kiosk || placeId) && isLang(linkLang)) {
       if (storedLang !== linkLang) {
         setStoredLang(linkLang);
         return;
@@ -94,12 +98,25 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
       linkLanguageApplied.current = true;
     }
 
-    if (hasPlace && !placeOpened.current) {
+    if (placeId && !placeOpened.current) {
       placeOpened.current = true;
       if (!isLang(storedLang)) setStoredLang(lang);
-      void openCard(placeId, lang, !!bookingId);
+      void openCard(placeId, lang, bookingId !== null);
     }
 
+    if (!kiosk && url.searchParams.has("itinerary")) {
+      const itineraryId = publicId(url.searchParams.get("itinerary") ?? "");
+      if (itineraryId) {
+        if (!isLang(storedLang)) setStoredLang(lang);
+        startTransition(() => openItineraryMap(itineraryId));
+      }
+      url.searchParams.delete("itinerary");
+      window.history.replaceState(null, "", url);
+    }
+    if (url.searchParams.has("book")) {
+      url.searchParams.delete("book");
+      window.history.replaceState(null, "", url);
+    }
     if (kiosk || !url.searchParams.has("q")) return;
     const question = url.searchParams.get("q")?.trim().slice(0, 1000);
     if (question) {
@@ -113,7 +130,7 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
     // Replace the current history entry so refresh and Back cannot replay the question.
     url.searchParams.delete("q");
     window.history.replaceState(null, "", url);
-  }, [storedLang, lang, kiosk, online, busy, sendChat, openCard, setStoredLang]);
+  }, [storedLang, lang, kiosk, online, busy, sendChat, openCard, openItineraryMap, setStoredLang]);
 
   // Totem: start over for the next guest after a period without touches.
   // Live state is read through refs so the timer is created once, not on every render.
@@ -227,6 +244,7 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
                   <ActivityCardView
                     key={m.id}
                     card={m.card}
+                    shareLang={lang}
                     onBook={() => showBooking(m.card)}
                     guidePlaying={voice.activeKey === key}
                     guideLoading={voice.loadingKey === key}
@@ -253,7 +271,7 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
                 return (
                   <div key={m.id} id={`itinerary-${m.id}`} className="scroll-mt-2 animate-[cardIn_.45s_cubic-bezier(.2,.8,.2,1)]">
                     <ItineraryCard itinerary={m.itinerary} lang={lang} onOpenPlace={(id) => void chat.openCard(id, lang)}
-                      onOpenMap={(id) => { setMapRoute(id); setTab("map"); }} />
+                      onOpenMap={openItineraryMap} />
                   </div>
                 );
               }

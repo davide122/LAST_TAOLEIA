@@ -1,7 +1,12 @@
 import type { MetadataRoute } from "next";
 import { siteUrl } from "@/lib/site";
 
-export default function sitemap(): MetadataRoute.Sitemap {
+import { publicSitemap } from "@/server/sharing/sitemap";
+
+export const dynamic = "force-dynamic";
+
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const publicEntries = process.env.DATABASE_URL ? await publicSitemap() : [];
   return [
     { url: `${siteUrl()}/`, changeFrequency: "weekly", priority: 1 },
     { url: `${siteUrl()}/per-le-attivita`, changeFrequency: "monthly", priority: 0.8 },
@@ -12,5 +17,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${siteUrl()}/privacy`, changeFrequency: "yearly", priority: 0.2 },
     { url: `${siteUrl()}/cookie`, changeFrequency: "yearly", priority: 0.2 },
     { url: `${siteUrl()}/come-funziona`, changeFrequency: "yearly", priority: 0.3 },
+    ...publicEntries,
   ];
 }

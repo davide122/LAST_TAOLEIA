@@ -8,6 +8,9 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  experimental: { globalNotFound: true },
+  // Some messaging previews use a browser-like user agent and only read the head.
+  htmlLimitedBots: /.*/,
   turbopack: {
     rules: {
       "globals.css": {

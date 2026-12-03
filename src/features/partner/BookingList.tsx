@@ -3,7 +3,7 @@ import { dateInRome } from "@/server/sponsorship/dates";
 import { Badge, Button, ButtonLink, EmptyState, Field, formatCalendarDate, inputClass, Panel } from "@/features/admin/ui";
 import { ActionButton } from "@/features/admin/forms";
 import { bookingDecisionChannels, bookingStatusLabels } from "@/features/booking/status";
-import { decideAdminBookingAction } from "@/app/admin/(panel)/bookings/actions";
+import { decideAdminBookingAction } from "@/app/(site)/admin/(panel)/bookings/actions";
 import type { BookingFilters } from "@/server/bookings/input";
 import { BOOKING_PAGE_SIZE, type ListedBooking } from "@/server/bookings/repository";
 import type { z } from "zod";

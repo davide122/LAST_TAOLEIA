@@ -1,9 +1,9 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import { decideAdminBookingAction } from "@/app/admin/(panel)/bookings/actions";
-import { decideBookingAction } from "@/app/partner/actions";
-import BookingLinkPage from "@/app/prenotazioni/[token]/page";
-import * as answerRoute from "@/app/prenotazioni/[token]/rispondi/route";
+import { decideAdminBookingAction } from "@/app/(site)/admin/(panel)/bookings/actions";
+import { decideBookingAction } from "@/app/(site)/partner/actions";
+import BookingLinkPage from "@/app/(site)/prenotazioni/[token]/page";
+import * as answerRoute from "@/app/(site)/prenotazioni/[token]/rispondi/route";
 import { GET as followupCron } from "@/app/api/cron/booking-followups/route";
 import { initialState } from "@/features/admin/action-state";
 import { LANGUAGES } from "@/lib/i18n";

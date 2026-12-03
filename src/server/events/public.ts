@@ -46,3 +46,27 @@ export async function listUpcomingEvents({ lang, from, to, category, limit }: {
     starts_at: starts_at.toISOString(), ends_at: ends_at?.toISOString() ?? null,
   }));
 }
+
+type EventPageRow = Pick<UpcomingEventRow, "id" | "title" | "description" | "category" | "starts_at" | "ends_at" |
+  "venue_name" | "activity_id" | "address" | "image_url" | "ticket_url" | "price_label" | "source_name" | "translations"> & {
+  place_name: string | null;
+  place_base_name: string | null;
+  place_image: string | null;
+  source_url: string | null;
+};
+
+export async function getPublishedEvent(id: number, lang: Lang) {
+  const [row] = await query<EventPageRow>(
+    `SELECT e.id, e.title, e.description, e.category, e.starts_at, e.ends_at, e.venue_name,
+            a.id AS activity_id, a.name AS place_base_name, COALESCE(NULLIF(t.name, ''), a.name) AS place_name,
+            COALESCE(NULLIF(e.address, ''), a.address) AS address, e.image_url, e.ticket_url, e.price_label,
+            e.source_name, e.source_url, e.translations,
+            (SELECT image_url FROM activity_images WHERE activity_id = a.id AND NULLIF(image_url, '') IS NOT NULL
+              ORDER BY is_main DESC NULLS LAST, id LIMIT 1) AS place_image
+       FROM taormina_events e
+       LEFT JOIN activities a ON a.id = e.activity_id AND a.published
+       LEFT JOIN activity_translations t ON t.activity_id = a.id AND t.language_code = $2
+      WHERE e.id = $1 AND e.published AND e.starts_at >= now()`, [id, lang],
+  );
+  return row ? { ...localizeEditorial(row, lang), baseTitle: row.title } : null;
+}

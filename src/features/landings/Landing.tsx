@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { siteUrl } from "@/lib/site";
-import { LeadForm } from "@/app/per-le-attivita/LeadForm";
+import { LeadForm } from "@/app/(site)/per-le-attivita/LeadForm";
 import styles from "./landing.module.css";
 
 export function landingMetadata(

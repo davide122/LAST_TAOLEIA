@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { decideBookingAction } from "@/app/partner/actions";
+import { decideBookingAction } from "@/app/(site)/partner/actions";
 import { initialState } from "@/features/admin/action-state";
 import { ActionMessage } from "@/features/admin/forms";
 import { Button } from "@/features/admin/ui";

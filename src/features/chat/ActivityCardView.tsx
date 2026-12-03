@@ -4,11 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSheetGestures } from "./useSheetGestures";
 import { AvailabilityBadge } from "../availability/AvailabilityBadge";
-import { OFFER_REMAINING, STRINGS } from "@/lib/i18n";
+import { OFFER_REMAINING, STRINGS, type Lang } from "@/lib/i18n";
+import { ShareButton } from "../sharing/ShareButton";
+import { publicPath, publicSlug } from "@/lib/public-links";
 import type { ActivityCard } from "@/lib/types";
 
 type Props = {
   card: ActivityCard;
+  shareLang?: Lang;
   guidePlaying: boolean;
   guideLoading: boolean;
   onToggleGuide: () => void;
@@ -24,6 +27,7 @@ const bookingButton = "rounded-full bg-terracotta-700 px-5 py-2.5 text-sm font-s
 export function ActivityCardView(props: Props) {
   const { card } = props;
   const t = STRINGS[card.lang];
+  const shareLang = props.shareLang ?? card.lang;
   const [open, setOpen] = useState(false);
   const cover = card.images[0];
 
@@ -73,6 +77,7 @@ export function ActivityCardView(props: Props) {
             >
               {t.discover}
             </button>
+            <ShareButton path={publicPath("place", card.slug ?? publicSlug(card.id, card.name), shareLang)} title={card.name} lang={shareLang} />
             {card.audioGuideText && <GuideButton {...props} compact />}
             {card.mapsUrl && <ActionLink href={card.mapsUrl} label={t.directions} />}
           </div>

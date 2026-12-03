@@ -3,6 +3,7 @@ import { availabilityOn } from "../availability/repository";
 import { activeOffersFor } from "../offers/public";
 import { placeFacts, PlaceKindSchema, usesStandardField, type PlaceKind } from "@/lib/place-kinds";
 import { imageUrl } from "@/lib/image-url";
+import { publicSlug } from "@/lib/public-links";
 import { query } from "../db";
 import type { Lang } from "@/lib/i18n";
 import type { ActivityCard, MapPoint, MapRoute } from "@/lib/types";
@@ -119,7 +120,7 @@ export async function findByPatterns(lang: Lang, patterns: string[]): Promise<Ac
   );
 }
 
-export async function toCard(row: ActivityRow, lang: Lang): Promise<ActivityCard | null> {
+export async function toCard(row: ActivityRow, lang: Lang, includePracticalDetails = false): Promise<ActivityCard | null> {
   const today = dateInRome();
   const [details] = await query<{ images: ActivityCard["images"]; partner: boolean }>(
     `SELECT COALESCE((
@@ -137,6 +138,7 @@ export async function toCard(row: ActivityRow, lang: Lang): Promise<ActivityCard
   ]);
   return {
     id: row.id,
+    slug: publicSlug(row.id, row.base_name),
     name: row.name.trim(),
     category: row.category,
     kind,
@@ -149,9 +151,9 @@ export async function toCard(row: ActivityRow, lang: Lang): Promise<ActivityCard
     website: normalizeWebsite(row.website),
     mapsUrl: row.google_maps_url,
     menu: usesStandardField(kind, "menu") ? row.menu : null,
-    prices: usesStandardField(kind, "prices") ? row.prices : null,
-    openingHours: usesStandardField(kind, "opening_hours") ? row.opening_hours : null,
-    ticketInfo: usesStandardField(kind, "ticket_info") ? row.ticket_info : null,
+    prices: includePracticalDetails || usesStandardField(kind, "prices") ? row.prices : null,
+    openingHours: includePracticalDetails || usesStandardField(kind, "opening_hours") ? row.opening_hours : null,
+    ticketInfo: includePracticalDetails || usesStandardField(kind, "ticket_info") ? row.ticket_info : null,
     offers: usesStandardField(kind, "offers") ? row.offers : null,
     specialties: usesStandardField(kind, "specialties") ? row.specialties : null,
     audioGuideText: row.audio_guide_text,
@@ -222,9 +224,9 @@ export async function getPublicMap(lang: Lang) {
   return { points: activities, routes };
 }
 
-export async function getActivityCardById(id: number, lang: Lang): Promise<ActivityCard | null> {
+export async function getActivityCardById(id: number, lang: Lang, { includePracticalDetails = false } = {}): Promise<ActivityCard | null> {
   const rows = await query<ActivityRow>(`${SELECT_LOCALIZED} WHERE a.id = $2 AND a.published`, [lang, id]);
-  return rows[0] ? toCard(rows[0], lang) : null;
+  return rows[0] ? toCard(rows[0], lang, includePracticalDetails) : null;
 }
 
 /** Category resolution: matches a query against categories, keywords and their translations. */

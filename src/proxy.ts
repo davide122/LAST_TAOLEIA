@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { PUBLIC_LANG_HEADER, publicLanguage } from "./lib/public-links";
 import { PARTNER_CACHE_CONTROL, PARTNER_COOKIE, SESSION_COOKIE, verifyPartnerToken, verifySessionToken } from "./server/auth/session";
 
 /**
@@ -7,6 +8,12 @@ import { PARTNER_CACHE_CONTROL, PARTNER_COOKIE, SESSION_COOKIE, verifyPartnerTok
  */
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
+
+  if (/^\/(place|itinerary|event)\/[^/]+\/?$/.test(pathname)) {
+    const headers = new Headers(request.headers);
+    headers.set(PUBLIC_LANG_HEADER, publicLanguage(request.nextUrl.searchParams.get("lang")));
+    return NextResponse.next({ request: { headers } });
+  }
 
   const partner = pathname === "/partner" || pathname.startsWith("/partner/") || pathname.startsWith("/api/partner/");
   const area = partner ? "partner" : "admin";
@@ -28,5 +35,5 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/admin/:path*", "/api/admin/:path*", "/partner/:path*", "/api/partner/:path*"],
+  matcher: ["/admin/:path*", "/api/admin/:path*", "/partner/:path*", "/api/partner/:path*", "/place/:slug", "/itinerary/:slug", "/event/:slug"],
 };

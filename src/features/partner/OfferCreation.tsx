@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useRef } from "react";
-import { createPartnerOfferAction } from "@/app/partner/actions";
+import { createPartnerOfferAction } from "@/app/(site)/partner/actions";
 import { initialState } from "@/features/admin/action-state";
 import { ActionMessage, SubmitButton } from "@/features/admin/forms";
 import { OfferFields } from "@/features/admin/OfferFields";
