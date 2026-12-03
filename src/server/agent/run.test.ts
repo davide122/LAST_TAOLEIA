@@ -170,7 +170,10 @@ describe("visitor forms and itineraries", () => {
     });
     const first = await saveItinerary(null, draft);
     expect(first).toBe(1);
-    const published = await saveItinerary(null, { ...draft, title: "Giornata al mare per coppie", published: true });
+    const published = await saveItinerary(null, {
+      ...draft, title: "Giornata al mare per coppie", published: true, best_time: "Al mattino", difficulty: "easy",
+      stops: [{ ...draft.stops[0], price_eur: 6, tip: "Visita la baia prima di pranzo. https://example.test/visite +39 0942 123456" }],
+    });
     const onItinerary = vi.fn();
     const before = requests.length;
     await runAgentTurn({
@@ -179,7 +182,9 @@ describe("visitor forms and itineraries", () => {
     });
     const [, options, opened] = requests.slice(before);
     const output = (req: Req) => JSON.parse((req.body.input as { output: string }[])[0].output);
-    expect(output(options)).toEqual({ options: [{ id: published, title: "Giornata al mare per coppie", days: 1, duration_label: null, stops: ["Isola Bella"] }] });
+    expect(output(options)).toEqual({ options: [{ id: published, title: "Giornata al mare per coppie", days: 1, duration_label: null, stops: ["Isola Bella"],
+      total_price_eur: 6, total_price_incomplete: false, best_time: "Al mattino", difficulty: "easy",
+      first_tip: "Visita la baia prima di pranzo." }] });
     expect(output(opened)).toEqual({ status: "not_found" });
     expect(onItinerary).not.toHaveBeenCalled();
   });

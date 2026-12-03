@@ -2,9 +2,10 @@
 
 import { refresh, revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { EntityId } from "@/server/admin/validation";
+import { coordinatesFromMapsUrl } from "@/server/activities/coordinates";
+import { EntityId, italianValidation } from "@/server/admin/validation";
 import { requireAdminAction } from "@/server/auth/guard";
-import { deleteItinerary, ItineraryInput, saveItinerary } from "@/server/admin/itineraries";
+import { deleteItinerary, duplicateItinerary, ItineraryInput, saveItinerary } from "@/server/admin/itineraries";
 import { invalid, type ActionState } from "@/features/admin/action-state";
 
 export async function saveItineraryAction(id: number | null, _prev: ActionState, form: FormData): Promise<ActionState> {
@@ -15,7 +16,7 @@ export async function saveItineraryAction(id: number | null, _prev: ActionState,
   } catch {
     return { ok: false, message: "Dati del modulo non leggibili." };
   }
-  const parsed = ItineraryInput.safeParse(payload);
+  const parsed = ItineraryInput.safeParse(payload, italianValidation);
   if (!parsed.success) return invalid(parsed.error);
 
   let savedId: number;
@@ -36,4 +37,30 @@ export async function deleteItineraryAction(id: number): Promise<void> {
   await deleteItinerary(EntityId.parse(id), actor);
   revalidatePath("/admin/itineraries");
   redirect("/admin/itineraries");
+}
+
+export async function duplicateItineraryAction(id: number): Promise<ActionState> {
+  const actor = await requireAdminAction();
+  let copy: number;
+  try {
+    copy = await duplicateItinerary(EntityId.parse(id), actor);
+  } catch (error) {
+    console.error("[admin] duplicateItinerary", error);
+    return { ok: false, message: "Duplicazione non riuscita." };
+  }
+  revalidatePath("/admin/itineraries");
+  redirect(`/admin/itineraries/${copy}`);
+}
+
+export async function resolveItineraryCoordinates(value: string) {
+  await requireAdminAction();
+  if (typeof value !== "string" || value.length > 2048) return null;
+  try {
+    const url = new URL(value);
+    const short = url.hostname === "maps.app.goo.gl" || (url.hostname === "goo.gl" && url.pathname.startsWith("/maps/"));
+    if (!short || url.protocol !== "https:" || url.port || url.username || url.password) return null;
+    return await coordinatesFromMapsUrl(url.href);
+  } catch {
+    return null;
+  }
 }

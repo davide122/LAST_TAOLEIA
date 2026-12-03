@@ -446,12 +446,66 @@ export const HOW_IT_WORKS: Record<Lang, { title: string; paragraphs: string[] }>
   },
 };
 
-export const ITINERARY: Record<Lang, { day: string; days: (count: number) => string; open: string }> = {
-  it: { day: "Giorno", days: (n) => `${n} ${n === 1 ? "giorno" : "giorni"}`, open: "Apri la scheda" },
-  en: { day: "Day", days: (n) => `${n} ${n === 1 ? "day" : "days"}`, open: "Open place" },
-  fr: { day: "Jour", days: (n) => `${n} ${n === 1 ? "jour" : "jours"}`, open: "Ouvrir la fiche" },
-  es: { day: "Día", days: (n) => `${n} ${n === 1 ? "día" : "días"}`, open: "Ver el lugar" },
-  de: { day: "Tag", days: (n) => `${n} ${n === 1 ? "Tag" : "Tage"}`, open: "Ort öffnen" },
+type ItineraryCopy = {
+  day: string; days: (count: number) => string; open: string; directions: string; map: string; link: string;
+  free: string; price: (value: string) => string; incomplete: string; minutes: (count: number) => string;
+  until: (time: string) => string; hours: string; tip: string; booking: string; notes: string;
+  bestTime: string;
+  difficulty: Record<import("./itinerary").Difficulty, string>;
+  travel: Record<import("./itinerary").TravelMode, [string, (count: number) => string]>;
+};
+
+export const ITINERARY: Record<Lang, ItineraryCopy> = {
+  it: {
+    day: "Giorno", days: (n) => `${n} ${n === 1 ? "giorno" : "giorni"}`, open: "Apri scheda",
+    directions: "Indicazioni", map: "Vedi sulla mappa", link: "Visita il sito", free: "Gratis", price: (v) => `Circa ${v} a persona`,
+    incomplete: "+ voci non indicate", minutes: (n) => `${n} min`, until: (t) => `Fino alle ${t}`,
+    hours: "Orari di apertura", tip: "Il consiglio di Taoleia", booking: "Serve prenotare", notes: "Prima di partire", bestTime: "Momento ideale",
+    difficulty: { easy: "Facile", moderate: "Moderato", demanding: "Impegnativo" },
+    travel: { walk: ["A piedi", (n) => `${n} min a piedi`], car: ["In auto", (n) => `${n} min in auto`],
+      bus: ["In autobus", (n) => `${n} min in autobus`], boat: ["In barca", (n) => `${n} min in barca`],
+      cable_car: ["In funivia", (n) => `${n} min in funivia`], train: ["In treno", (n) => `${n} min in treno`] },
+  },
+  en: {
+    day: "Day", days: (n) => `${n} ${n === 1 ? "day" : "days"}`, open: "Open place",
+    directions: "Directions", map: "View on map", link: "Visit website", free: "Free", price: (v) => `About ${v} per person`,
+    incomplete: "+ unlisted costs", minutes: (n) => `${n} min`, until: (t) => `Until ${t}`,
+    hours: "Opening hours", tip: "Taoleia’s tip", booking: "Booking required", notes: "Before you go", bestTime: "Best time",
+    difficulty: { easy: "Easy", moderate: "Moderate", demanding: "Demanding" },
+    travel: { walk: ["On foot", (n) => `${n} min on foot`], car: ["By car", (n) => `${n} min by car`],
+      bus: ["By bus", (n) => `${n} min by bus`], boat: ["By boat", (n) => `${n} min by boat`],
+      cable_car: ["By cable car", (n) => `${n} min by cable car`], train: ["By train", (n) => `${n} min by train`] },
+  },
+  fr: {
+    day: "Jour", days: (n) => `${n} ${n === 1 ? "jour" : "jours"}`, open: "Ouvrir la fiche",
+    directions: "Itinéraire", map: "Voir sur la carte", link: "Voir le site", free: "Gratuit", price: (v) => `Environ ${v} par personne`,
+    incomplete: "+ frais non indiqués", minutes: (n) => `${n} min`, until: (t) => `Jusqu’à ${t}`,
+    hours: "Horaires d’ouverture", tip: "Le conseil de Taoleia", booking: "Réservation obligatoire", notes: "Avant de partir", bestTime: "Moment idéal",
+    difficulty: { easy: "Facile", moderate: "Modéré", demanding: "Exigeant" },
+    travel: { walk: ["À pied", (n) => `${n} min à pied`], car: ["En voiture", (n) => `${n} min en voiture`],
+      bus: ["En bus", (n) => `${n} min en bus`], boat: ["En bateau", (n) => `${n} min en bateau`],
+      cable_car: ["En téléphérique", (n) => `${n} min en téléphérique`], train: ["En train", (n) => `${n} min en train`] },
+  },
+  es: {
+    day: "Día", days: (n) => `${n} ${n === 1 ? "día" : "días"}`, open: "Ver el lugar",
+    directions: "Cómo llegar", map: "Ver en el mapa", link: "Visitar el sitio", free: "Gratis", price: (v) => `Unos ${v} por persona`,
+    incomplete: "+ costes sin indicar", minutes: (n) => `${n} min`, until: (t) => `Hasta las ${t}`,
+    hours: "Horario de apertura", tip: "El consejo de Taoleia", booking: "Reserva obligatoria", notes: "Antes de salir", bestTime: "Mejor momento",
+    difficulty: { easy: "Fácil", moderate: "Moderado", demanding: "Exigente" },
+    travel: { walk: ["A pie", (n) => `${n} min a pie`], car: ["En coche", (n) => `${n} min en coche`],
+      bus: ["En autobús", (n) => `${n} min en autobús`], boat: ["En barco", (n) => `${n} min en barco`],
+      cable_car: ["En teleférico", (n) => `${n} min en teleférico`], train: ["En tren", (n) => `${n} min en tren`] },
+  },
+  de: {
+    day: "Tag", days: (n) => `${n} ${n === 1 ? "Tag" : "Tage"}`, open: "Ort öffnen",
+    directions: "Wegbeschreibung", map: "Auf der Karte ansehen", link: "Website besuchen", free: "Kostenlos", price: (v) => `Ca. ${v} pro Person`,
+    incomplete: "+ nicht angegebene Kosten", minutes: (n) => `${n} Min.`, until: (t) => `Bis ${t} Uhr`,
+    hours: "Öffnungszeiten", tip: "Taoleias Tipp", booking: "Reservierung erforderlich", notes: "Vor dem Start", bestTime: "Beste Zeit",
+    difficulty: { easy: "Leicht", moderate: "Mittelschwer", demanding: "Anspruchsvoll" },
+    travel: { walk: ["Zu Fuß", (n) => `${n} Min. zu Fuß`], car: ["Mit dem Auto", (n) => `${n} Min. mit dem Auto`],
+      bus: ["Mit dem Bus", (n) => `${n} Min. mit dem Bus`], boat: ["Mit dem Boot", (n) => `${n} Min. mit dem Boot`],
+      cable_car: ["Mit der Seilbahn", (n) => `${n} Min. mit der Seilbahn`], train: ["Mit dem Zug", (n) => `${n} Min. mit dem Zug`] },
+  },
 };
 
 type BookingCopy = {

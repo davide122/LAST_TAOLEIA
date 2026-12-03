@@ -484,7 +484,9 @@
   margin-top: 8px;
 }
 
-.map-preview-actions button {
+.map-preview-actions :is(button, a) {
+  display: grid;
+  place-items: center;
   min-height: 40px;
   flex: 1;
   padding: 4px 6px;
@@ -497,7 +499,7 @@
   cursor: pointer;
 }
 
-.map-preview-actions button:hover { background: #eaf1ed; }
+.map-preview-actions :is(button, a):hover { background: #eaf1ed; }
 .map-preview-actions .map-primary { border-color: #164a4e; background: #164a4e; color: #fff; }
 .map-preview-actions .map-primary:hover { background: #0e3439; }
 

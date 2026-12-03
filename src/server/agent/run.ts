@@ -167,6 +167,22 @@ export async function runAgentTurn(opts: {
   return { responseId: lastId, text: fullText };
 }
 
+function itineraryToolDetails(itinerary: VisitorItinerary) {
+  const clean = (text: string) => text
+    .replace(/(?:https?:\/\/|www\.)\S+|\b[\w.-]+\.[a-z]{2,}(?:\/\S*)?/gi, "")
+    .replace(/(?:\+?\d[ ()./-]*){7,}/g, "")
+    .replace(/\s+/g, " ").trim();
+  return {
+    id: itinerary.id, title: clean(itinerary.title), days: itinerary.days,
+    duration_label: itinerary.durationLabel ? clean(itinerary.durationLabel) : null,
+    stops: itinerary.stops.map(({ title }) => clean(title)),
+    total_price_eur: itinerary.totalPrice,
+    total_price_incomplete: itinerary.stops.some(({ price }) => price == null),
+    best_time: itinerary.bestTime ? clean(itinerary.bestTime) : null, difficulty: itinerary.difficulty,
+    first_tip: itinerary.stops.flatMap(({ tip }) => tip ? [clean(tip)] : []).find(Boolean)?.slice(0, 400) ?? null,
+  };
+}
+
 async function executeTool(call: FunctionCall, lang: Lang, callbacks: AgentCallbacks) {
   if (!TOOLS.some((tool) => tool.name === call.name)) return { status: "error", message: "unknown_tool" };
   let args: unknown;
@@ -186,7 +202,7 @@ async function executeTool(call: FunctionCall, lang: Lang, callbacks: AgentCallb
     if (call.name === "suggest_itinerary") {
       const parsed = z.object({ topic: z.string().trim().min(1).max(120) }).safeParse(args);
       if (!parsed.success) return { status: "error", message: "bad_arguments" };
-      return { options: await suggestItineraries(parsed.data.topic) };
+      return { options: (await suggestItineraries(parsed.data.topic, lang)).map(itineraryToolDetails) };
     }
     if (call.name === "open_itinerary") {
       const parsed = z.object({ itinerary_id: z.number().int().positive().max(2147483647) }).safeParse(args);
@@ -194,7 +210,7 @@ async function executeTool(call: FunctionCall, lang: Lang, callbacks: AgentCallb
       const itinerary = await getPublishedItinerary(parsed.data.itinerary_id, lang);
       if (!itinerary) return { status: "not_found" };
       callbacks.onItinerary?.(itinerary);
-      return { status: "found", id: itinerary.id, title: itinerary.title };
+      return { status: "found", ...itineraryToolDetails(itinerary) };
     }
     if (call.name === "suggest_events") {
       const parsed = z.object({ period: z.enum(PERIODS), category: z.string().trim().max(60).nullable() }).safeParse(args);

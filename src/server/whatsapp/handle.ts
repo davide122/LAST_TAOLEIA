@@ -111,7 +111,7 @@ export async function handleIncomingText(waId: string, messageId: string, text: 
   const onlyAcknowledgesCard = cards.length === 1 && reply.trim().endsWith(cards[0]!.name);
   if (reply && !onlyAcknowledgesCard) await sendText(waId, reply);
   for (const card of cards.slice(0, 3)) await sendCard(waId, card);
-  for (const it of itineraries.slice(0, 1)) await sendText(waId, itineraryText(it));
+  for (const it of itineraries.slice(0, 1)) await sendText(waId, itineraryText(it, lang));
   for (const b of bookings.slice(0, 1)) await sendText(waId, BOOK[lang](b.name, `${siteUrl()}/?book=${b.id}&lang=${lang}`));
 
   await query(

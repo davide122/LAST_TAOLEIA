@@ -380,12 +380,15 @@ describe("backoffice operations", () => {
       expect(await suggestItineraries("un giorno famiglie")).toMatchObject([{ id: itineraryId, days: 1 }]);
       expect((await getPublishedItinerary(itineraryId, "en"))?.stops).toMatchObject([
         { activityId: 1, title: "Ancient Theatre of Taormina", day: 1 }, { title: "Tappa inesistente" },
-        { activityId: 2, title: "Sosta al mare" },
+        { activityId: 2, title: "Isola Bella" },
       ]);
       expect(await getActivityCardById(2, "it")).toHaveProperty("partner", true);
       expect(await searchActivity("Isola Bella", "it")).toMatchObject({ status: "found", card: { partner: true } });
       const map = await getPublicMap("en");
-      expect(map.routes.find((route) => route.id === itineraryId)?.stops).toEqual([1, 2]);
+      expect(map.routes.find((route) => route.id === itineraryId)?.stops).toMatchObject([
+        { activityId: 1, name: "Ancient Theatre of Taormina", number: 1, day: 1 },
+        { activityId: 2, name: "Isola Bella", number: 3, day: 1 },
+      ]);
       expect(map.points.find((point) => point.id === 2)).toHaveProperty("sponsored", true);
       await setPartnerLabels(false);
       expect(await getActivityCardById(2, "it")).not.toHaveProperty("partner");

@@ -1,5 +1,6 @@
 import type { Availability } from "./availability";
 import type { Lang } from "./i18n";
+import type { Difficulty, Travel } from "./itinerary";
 import type { PlaceKind } from "./place-kinds";
 
 /** Public shape of an activity card, as sent to the browser. */
@@ -38,18 +39,47 @@ export type MapPoint = {
   lng: number;
   image?: string;
   sponsored?: boolean;
+  routeStop?: MapRouteStop;
 };
 
-export type MapRoute = { id: number; title: string; stops: number[] };
+export type MapRouteStop = { id: number; name: string; day: number; number: number; lat: number; lng: number; activityId?: number; image?: string; address?: string };
+export type MapRoute = { id: number; title: string; stops: MapRouteStop[] };
 export type MapData = { points: MapPoint[]; routes: MapRoute[] };
+
+export type VisitorItineraryStop = {
+  title: string;
+  day: number;
+  start: string | null;
+  end: string | null;
+  activityId?: number;
+  description?: string;
+  duration: number | null;
+  price: number | null;
+  priceNote?: string;
+  openingHours?: string;
+  tip?: string;
+  bookingRequired: boolean;
+  travel?: Travel;
+  image?: string;
+  lat?: number;
+  lng?: number;
+  address?: string;
+  link?: string;
+};
 
 export type VisitorItinerary = {
   id: number;
   title: string;
   description: string | null;
   days: number;
+  dayTitles?: (string | null)[];
   durationLabel?: string | null;
-  stops: { title: string; day: number; start: string; end: string; activityId?: number; description?: string }[];
+  bestTime?: string | null;
+  difficulty?: Difficulty | null;
+  notes?: string | null;
+  cover?: string | null;
+  totalPrice: number | null;
+  stops: VisitorItineraryStop[];
 };
 
 /** Events streamed from /api/chat to the browser (one JSON object per SSE `data:` line). */

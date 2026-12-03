@@ -121,12 +121,17 @@ export function MapMarkers({ points, stops, selected, nearby, preview, copy, onS
   }, [map, scheduleTownFit]);
 
   const selectedPoint = points.find((point) => point.id === selected?.id);
-  const stopLabels = useMemo(() => {
-    const numbers = new Map<number, string>();
-    stops.forEach((point, index) => {
-      if (!numbers.has(point.id)) numbers.set(point.id, String(index + 1));
-    });
-    return numbers;
+  const stopLabels = useMemo(() => new Map(stops.map((point, index) =>
+    [point.id, String(point.routeStop?.number ?? index + 1)])), [stops]);
+  const paths = useMemo(() => {
+    const days = new Map<number, Coordinates[]>();
+    for (const point of stops) {
+      const day = point.routeStop?.day ?? 1;
+      const path = days.get(day) ?? [];
+      path.push(position(point));
+      days.set(day, path);
+    }
+    return [...days].filter(([, path]) => path.length >= 2);
   }, [stops]);
   const clusters = useMemo(() => {
     const background = points.filter(({ id }) => id !== selected?.id && !stopLabels.has(id));
@@ -197,7 +202,7 @@ export function MapMarkers({ points, stops, selected, nearby, preview, copy, onS
       {nearby && <Marker position={nearby} title={copy.here} alt={copy.here} icon={hereIcon} keyboard={false} zIndexOffset={700}>
         <Tooltip>{copy.here}</Tooltip>
       </Marker>}
-      {stops.length >= 2 && <Polyline positions={stops.map(position)} pathOptions={{ color: "#0d6371", weight: 4, dashArray: "7 6" }} />}
+      {paths.map(([day, path]) => <Polyline key={day} positions={path} pathOptions={{ color: "#0d6371", weight: 4, dashArray: "7 6" }} />)}
       {clusters.map(({ key, members }) => {
         if (members.length === 1) return marker(members[0]!);
         const bounds = L.latLngBounds(members.map(position));
