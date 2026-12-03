@@ -2,6 +2,7 @@ import "server-only";
 import { auditedTransaction } from "./audit";
 import type { AdminSession } from "../auth/session";
 import { z } from "zod";
+import { planByLabel } from "@/lib/plans";
 import { query, queryOne, type Tx } from "../db";
 import { sponsorshipWeight, type DatedPayment } from "../sponsorship/score";
 
@@ -32,7 +33,9 @@ export const PaymentInput = z.object({
 });
 export type PaymentInput = z.infer<typeof PaymentInput>;
 export const CreationPaymentInput = PaymentInput
-  .refine((payment) => payment.plan !== null, { path: ["plan"], message: "Inserisci il piano." });
+  .refine((payment) => planByLabel(payment.plan) !== undefined, { path: ["plan"], message: "Scegli il pacchetto acquistato dall’attività." })
+  // Stored with the price list's own spelling ("plus" -> "Plus").
+  .transform((payment) => ({ ...payment, plan: planByLabel(payment.plan)!.label }));
 
 export type SponsorshipDates = { active_until: string | null; expired_on: string | null };
 

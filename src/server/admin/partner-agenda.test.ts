@@ -29,7 +29,7 @@ import { createSource, listSourceStats, SourceInput } from "./sources";
 
 const mocks = vi.hoisted(() => ({ token: "", sendMail: vi.fn() }));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => ({ value: mocks.token }) }) }));
-vi.mock("next/navigation", () => ({ redirect: (href: string) => { throw new Error(href); } }));
+vi.mock("next/navigation", () => ({ redirect: (href: string) => { throw new Error(href); }, useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), refresh: vi.fn() }));
 vi.mock("nodemailer", () => ({ default: { createTransport: () => ({ sendMail: mocks.sendMail }) } }));
 
