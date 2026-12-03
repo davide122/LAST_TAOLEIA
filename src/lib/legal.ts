@@ -4,10 +4,10 @@
  * the app actually does.
  */
 export const LEGAL = {
-  controller: "[RAGIONE SOCIALE DA COMPLETARE]",
-  vat: "[P.IVA DA COMPLETARE]",
+  controller: "Davide Marchica",
+  vat: "03139320844",
   address: "[INDIRIZZO DA COMPLETARE], Taormina (ME)",
   email: "[EMAIL PRIVACY DA COMPLETARE]",
-  updated: "1 dicembre 2026",
+  updated: "3 dicembre 2026",
   isDraft: true,
 } as const;
