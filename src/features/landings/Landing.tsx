@@ -61,6 +61,9 @@ export function Landing({ language = "it", children }: { language?: "it" | "en";
               </>
             )}
             <a href="/privacy">Privacy</a>
+            <a href="https://davidemarchica.it/servizi/intelligenza-artificiale-agrigento/" target="_blank" rel="noopener">
+              {english ? "Built by Davide Marchica" : "Realizzato da Davide Marchica"}
+            </a>
           </nav>
         </div>
       </footer>
