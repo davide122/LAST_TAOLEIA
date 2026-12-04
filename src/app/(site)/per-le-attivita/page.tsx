@@ -210,7 +210,10 @@ export default async function ForBusinesses() {
         <Link href="/visit" lang="en" className="hover:underline">Taormina guide</Link> ·{" "}
         <Link href="/come-funziona" className="hover:underline">Come sceglie Taoleia</Link> ·{" "}
         <Link href="/termini-partner" className="hover:underline">Condizioni per i partner</Link> ·{" "}
-        <Link href="/privacy" className="hover:underline">Privacy</Link>
+        <Link href="/privacy" className="hover:underline">Privacy</Link> ·{" "}
+        <a href="https://davidemarchica.it/servizi/intelligenza-artificiale-agrigento/" target="_blank" rel="noopener" className="hover:underline">
+          Realizzato da Davide Marchica
+        </a>
       </footer>
     </main>
   );
