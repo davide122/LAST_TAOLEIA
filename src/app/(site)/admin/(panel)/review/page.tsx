@@ -4,6 +4,7 @@ import { AuditDiff } from "@/features/admin/AuditDiff";
 import { Badge, EmptyState, formatCalendarDate, formatDate, formatMoney, PageHeader, Panel } from "@/features/admin/ui";
 import { requireAdminPage } from "@/server/auth/guard";
 import { AuditId, canUndo, isNewActivity, isNewPayment, isPartnerOffer, listArchivedDrafts, listPendingReview } from "@/server/admin/review";
+import { listDraftsToVerify } from "@/server/admin/publishing";
 import { bulkApproveAction, publishArchivedDraftAction, reviewEntryAction } from "./actions";
 
 const entities: Record<string, string> = {
@@ -15,8 +16,8 @@ const entities: Record<string, string> = {
 export default async function ReviewPage({ searchParams }: PageProps<"/admin/review">) {
   await requireAdminPage("admin");
   const before = AuditId.safeParse((await searchParams).prima).data;
-  const [{ entries, next }, archived] = await Promise.all([
-    listPendingReview(before), before ? [] : listArchivedDrafts(),
+  const [{ entries, next }, archived, drafts] = await Promise.all([
+    listPendingReview(before), before ? [] : listArchivedDrafts(), before ? [] : listDraftsToVerify(),
   ]);
   const groups = new Map<string, typeof entries>();
   for (const entry of entries) {
@@ -36,6 +37,21 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
         </ActionButton>
       )} />
       {bulkIds.length > 1 && entries.some(isNewPayment) && <p className="mb-4 text-sm text-lagoon-700">Verifica ogni pagamento singolarmente.</p>}
+      {drafts.length > 0 && <div id="bozze-da-verificare" className="mb-6">
+        <Panel title={`Schede in bozza da verificare (${drafts.length})`}>
+          <p className="mb-3 text-sm text-lagoon-700">Non sono visibili ai visitatori e Taoleia non le usa. Apri la scheda, controlla che i dati siano veri e premi “Pubblica”.</p>
+          <ul className="divide-y divide-lagoon-900/10">
+            {drafts.map((draft) => <li key={draft.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+              <span className="min-w-0">
+                <Link href={`/admin/activities/${draft.id}`} className="text-sm font-medium underline">{draft.name}</Link>
+                {draft.category && <span className="ml-2 text-xs text-lagoon-700">{draft.category}</span>}
+              </span>
+              {draft.missing.length ? <span className="text-xs text-amber-900">Manca: {draft.missing.join(", ").toLowerCase()}</span>
+                : <Badge tone="good">Pronta da pubblicare</Badge>}
+            </li>)}
+          </ul>
+        </Panel>
+      </div>}
       <div className="space-y-4">
         {!entries.length && <EmptyState title="Nessuna modifica da controllare" />}
         {[...groups.values()].map((group) => {
@@ -57,7 +73,7 @@ export default async function ReviewPage({ searchParams }: PageProps<"/admin/rev
                 <AuditDiff entry={entry} />
                 <div className="flex flex-wrap gap-2">
                   <ActionButton action={reviewEntryAction.bind(null, entry.id, "approve")} variant="primary"
-                    confirm={isNewActivity(entry) ? "Pubblicare questa attività in guida?" : isNewPayment(entry) ? "Verificare questo incasso e includerlo nei report?" : undefined}>
+                    confirm={isNewActivity(entry) ? "Pubblicare questa attività in guida? Si può solo se la scheda è completa." : isNewPayment(entry) ? "Verificare questo incasso e includerlo nei report?" : undefined}>
                     {isNewPayment(entry) ? "Verifica pagamento" : isNewActivity(entry) ? "Approva e pubblica" : isPartnerOffer(entry) ? "Approva offerta" : "Approva"}
                   </ActionButton>
                   {canUndo(entry) && <ActionButton action={reviewEntryAction.bind(null, entry.id, "undo")} variant="danger"

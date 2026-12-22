@@ -29,6 +29,10 @@ describe("activity search", () => {
     };
     expect(ActivityInput.safeParse({ ...input, kind: "hotel", attributes: { stars: 9 } }).success).toBe(false);
     const id = await saveActivity(null, ActivityInput.parse(input));
+    // New cards are drafts: invisible to visitors until an operator publishes them.
+    expect(await getActivityCardById(id, "en")).toBeNull();
+    const { query } = await import("./db");
+    await query("UPDATE activities SET published = true WHERE id = $1", [id]);
     const card = await getActivityCardById(id, "en");
     expect(card).toMatchObject({
       kind: "church", menu: null, prices: null, ticketInfo: "Biglietto al museo", reservable: true,

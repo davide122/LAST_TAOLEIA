@@ -10,6 +10,8 @@ describe("ActivityInput", () => {
     const r = ActivityInput.parse({ ...activity, description: "  ", email: "" });
     expect(r.description).toBeNull();
     expect(r.email).toBeNull();
+    // The editor sends null for an empty contact email (new cards and cards loaded without one).
+    expect(ActivityInput.parse({ ...activity, email: null }).email).toBeNull();
   });
   it("rejects a bad image URL and names the field", () => {
     const r = ActivityInput.safeParse({ ...activity, images: [{ url: "not a url", description: null, is_main: true }] });

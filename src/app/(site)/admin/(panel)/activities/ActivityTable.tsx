@@ -120,13 +120,12 @@ export function ActivityTable({ items, categories, showSponsorship }: {
           const missing = languages.filter((lang) => !item.translations.includes(lang));
           const href = `/admin/activities/${item.id}`;
           const fixes = [
-            [!item.image, "Foto", "immagini"],
-            [!item.has_description, "Descrizione", "contenuti"],
-            [!item.has_audio, "Audioguida", "contenuti"],
-            [!item.has_coordinates, "Posizione", "info"],
+            [!item.has_kind, "Tipo di luogo", "cosa"],
+            [!item.has_coordinates, "Posizione sulla mappa", "dove"],
+            [!item.has_description && !item.has_audio, "Testo per Taoleia", "testo"],
+            [!item.has_hours, "Orari", "pratiche"],
+            [!item.image, "Foto", "foto"],
             [missing.length > 0, `Traduzioni ${missing.join(", ").toUpperCase()}`, "traduzioni"],
-            [!item.has_kind, "Tipo di luogo", "info"],
-            [!item.has_hours, "Orari", "dettagli"],
           ] as const;
           return (
             <li key={item.id} className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-2 rounded-xl p-3 text-sm
@@ -154,7 +153,7 @@ export function ActivityTable({ items, categories, showSponsorship }: {
                 </div>
               </div>
               <div className="col-start-2 min-w-0 md:col-start-auto">
-                <strong className="text-sm">Completezza {item.completeness}/7</strong>
+                <strong className="text-sm">Completezza {item.completeness}/6</strong>
                 <div className="mt-1 flex flex-wrap items-center gap-1 text-xs">
                   {fixes.filter(([needed]) => needed).map(([, label, section]) =>
                     <Link key={label} href={`${href}#${section}`} prefetch={false} className="rounded-full bg-amber-50 px-2 py-1 text-amber-900 underline">{label}</Link>

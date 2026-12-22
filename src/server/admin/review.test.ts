@@ -14,7 +14,7 @@ import { runAgentTurn } from "../agent/run";
 import { GET as getMap } from "@/app/api/activities/map/route";
 import { GET as getReviewCount } from "@/app/api/admin/review/count/route";
 import { GET as getPartnersCsv } from "@/app/api/admin/partners/export/route";
-import { addPaymentAction, duplicateActivityAction, saveActivityAction, saveTranslationAction } from "@/app/(site)/admin/(panel)/activities/actions";
+import { addPaymentAction, duplicateActivityAction, saveActivityAction, saveTranslationAction, setActivityPublishedAction } from "@/app/(site)/admin/(panel)/activities/actions";
 import { bulkApproveAction, publishArchivedDraftAction, restoreActivityTextAction, reviewEntryAction, verifyPaymentAction } from "@/app/(site)/admin/(panel)/review/actions";
 import OverviewPage from "@/app/(site)/admin/(panel)/page";
 import EditActivityPage from "@/app/(site)/admin/(panel)/activities/[id]/page";
@@ -48,7 +48,7 @@ const formInput: FormInput = {
   opening_hours: "Sempre aperto",
   kind: "viewpoint",
   google_maps_url: "https://www.google.com/maps/place/Giardino/@37.85,15.28,17z",
-  images: [],
+  images: [{ url: "https://example.test/giardino.jpg", description: "Il giardino con vista sul mare", is_main: true }],
 };
 const payment = {
   amount: "925,50", paid_at: today, period_start: today,
@@ -126,7 +126,9 @@ describe("staff review and sponsored activity workflow", () => {
 
     const pageProps = { params: Promise.resolve({ id: String(id) }), searchParams: Promise.resolve({}) };
     const staffEdit = renderToStaticMarkup(await EditActivityPage(pageProps));
-    expect(staffEdit).toContain("Bozza: in attesa di approvazione");
+    expect(staffEdit).toContain("Non visibile ai visitatori");
+    expect(staffEdit).toContain("Un amministratore la verificherà");
+    expect(staffEdit).not.toContain("Ritira dalla guida");
     expect(staffEdit).toContain("Creata da Staff di prova");
     expect(staffEdit).not.toContain("Sponsorizzazione");
     expect(staffEdit).not.toContain("Cronologia");
@@ -137,7 +139,7 @@ describe("staff review and sponsored activity workflow", () => {
     expect(staffOverview).not.toContain("Sponsorizzazioni in scadenza");
 
     const staffList = await listActivities({ q: formInput.name, publication: "draft", completeness: "incomplete" }, false);
-    expect(staffList.items).toMatchObject([{ id, published: false, completeness: 4, active_until: null }]);
+    expect(staffList.items).toMatchObject([{ id, published: false, completeness: 5, active_until: null }]);
     expect(JSON.stringify(staffList)).not.toContain(payment.notes);
     expect((await getReviewCount()).status).toBe(403);
     expect((await getPartnersCsv()).status).toBe(403);
@@ -148,15 +150,18 @@ describe("staff review and sponsored activity workflow", () => {
     await expect(saveActivityAction(id, {}, form(formInput, payment))).resolves.toMatchObject({ ok: false });
 
     const list = (await listPendingReview()).entries;
-    const creation = list.find((entry) => entry.entity === "activity" && entry.entity_id === id)!;
+    const creation = list.find((entry) => entry.entity === "activity" && entry.entity_id === id && entry.action === "create")!;
     const paymentEntry = list.find((entry) => entry.entity === "payment" && entry.entity_id === receipt.id)!;
     expect(creation).toMatchObject({ actor_name: "Staff di prova", actor_role: "editor", action: "create",
       changes: { name: formInput.name, description: formInput.description, published: false } });
     expect(paymentEntry).toMatchObject({ changes: { amount_cents: 92550, paid_at: today, verified_at: null } });
 
     auth.value = owner;
-    const ownerEdit = renderToStaticMarkup(await EditActivityPage(pageProps));
+    const ownerEdit = renderToStaticMarkup(await EditActivityPage({ ...pageProps, searchParams: Promise.resolve({ tab: "amministrazione" }) }));
     expect(ownerEdit).toContain("Cronologia");
+    const ownerCard = renderToStaticMarkup(await EditActivityPage(pageProps));
+    expect(ownerCard).toContain("Pubblica");
+    expect(ownerCard).toContain("Non visibile ai visitatori");
     expect(ownerEdit).toContain(payment.notes);
     expect(renderToStaticMarkup(await OverviewPage())).toContain("Modifiche dello staff da controllare");
     const review = renderToStaticMarkup(await ReviewPage({ params: Promise.resolve({}), searchParams: Promise.resolve({ prima: "non-valido" }) }));
@@ -225,9 +230,12 @@ describe("staff review and sponsored activity workflow", () => {
     expect((await listPendingReview()).entries.some((entry) => entry.id === stale.id)).toBe(true);
   });
 
-  it("keeps a rejected staff duplicate as an archived draft and publishes admin creations immediately", async () => {
+  it("keeps a rejected staff duplicate as an archived draft and keeps admin creations as drafts until published", async () => {
     auth.value = employee;
-    await query("UPDATE activities SET kind = $2 WHERE id = $1", [1, "monument"]);
+    await query("UPDATE activities SET kind = $2, latitude = 37.852, longitude = 15.292, audio_guide_text = $3 WHERE id = $1",
+      [1, "monument", "Il teatro greco romano di Taormina guarda il mare e l'Etna. ".repeat(4)]);
+    await query("INSERT INTO activity_images (activity_id, image_url, description, is_main) VALUES (1, 'https://example.test/teatro.jpg', 'La cavea del teatro', true)");
+    await query("UPDATE activity_images SET description = 'Il teatro antico' WHERE activity_id = 1 AND NULLIF(btrim(description), '') IS NULL");
     await expect(duplicateActivityAction(1)).rejects.toThrow(/duplicated=1/);
     const created = (await listPendingReview()).entries.find((entry) => entry.source_table === "activities" && entry.action === "create"
       && entry.changes?.name === "Teatro Antico di Taormina (copia)")!;
@@ -239,8 +247,30 @@ describe("staff review and sponsored activity workflow", () => {
     expect(await publishArchivedDraftAction(created.entity_id)).toMatchObject({ ok: true });
     expect(await getActivityCardById(created.entity_id, "it")).toMatchObject({ id: created.entity_id });
     const id = await newActivity({ ...formInput, name: "Giardino dell’Amministratore" }, payment);
+    expect(await getActivityCardById(id, "it")).toBeNull();
+    expect(await setActivityPublishedAction(id, true)).toMatchObject({ ok: true });
     expect(await getActivityCardById(id, "it")).toMatchObject({ id, partner: true });
     expect((await getActivitySponsorship(id, today)).payments[0].verified).toBe(true);
+  });
+
+  it("publishes only complete cards, only for administrators, and takes cards out of the guide", async () => {
+    auth.value = owner;
+    const id = await newActivity({ ...formInput, name: "Belvedere incompleto", description: "Troppo corto.", images: [] });
+    expect(await getActivityCardById(id, "it")).toBeNull();
+    const refused = await setActivityPublishedAction(id, true);
+    expect(refused).toMatchObject({ ok: false, message: expect.stringContaining("testo per taoleia") });
+    expect(refused.message).toContain("almeno una foto");
+    expect(await getActivityCardById(id, "it")).toBeNull();
+
+    await saveActivityAction(id, {}, form({ ...formInput, name: "Belvedere incompleto" }));
+    auth.value = employee;
+    await query("UPDATE users SET role = 'editor' WHERE id = $1", [editorId]);
+    expect(await setActivityPublishedAction(id, true)).toMatchObject({ ok: false, message: expect.stringContaining("amministratore") });
+    auth.value = owner;
+    expect(await setActivityPublishedAction(id, true)).toMatchObject({ ok: true });
+    expect(await getActivityCardById(id, "it")).toMatchObject({ id });
+    expect(await setActivityPublishedAction(id, false)).toMatchObject({ ok: true });
+    expect(await getActivityCardById(id, "it")).toBeNull();
   });
 
   it("preserves old verification, undoes image-only changes and keeps secrets out of the audit", async () => {

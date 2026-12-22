@@ -21,6 +21,7 @@ import {
   TRANSLATED_FIELDS,
 } from "@/server/admin/activities";
 import { invalid, type ActionState } from "@/features/admin/action-state";
+import { PublishError, setActivityPublished } from "@/server/admin/publishing";
 import { addActivityPayment, deleteActivityPayment, CreationPaymentInput, PaymentInput, PaymentReferenceId, updateActivityPayment } from "@/server/admin/sponsorship";
 
 export async function saveActivityAction(id: number | null, _prev: ActionState, form: FormData): Promise<ActionState> {
@@ -229,4 +230,20 @@ export async function classifyActivitiesAction(version: string): Promise<ActionS
   revalidatePath("/admin/activities");
   if (count === null) return { ok: false, message: "Le attività sono cambiate. Verifica la nuova anteprima prima di confermare." };
   redirect(`/admin/activities?classificate=${count}`);
+}
+
+/** Publish a complete card, or take it out of the guide. Administrators only. */
+export async function setActivityPublishedAction(id: number, published: boolean): Promise<ActionState> {
+  const actor = await requireAdminAction();
+  if (actor.role !== "admin") return { ok: false, message: "Solo un amministratore può pubblicare o ritirare una scheda." };
+  try {
+    await setActivityPublished(actor, EntityId.parse(id), published === true);
+  } catch (err) {
+    if (err instanceof PublishError) return { ok: false, message: err.message };
+    console.error("[admin] publish", err);
+    return { ok: false, message: "Operazione non riuscita. Riprova." };
+  }
+  revalidatePath("/admin/activities");
+  revalidatePath(`/admin/activities/${id}`);
+  return { ok: true, message: published ? "Scheda pubblicata: ora è visibile nella guida e Taoleia la usa." : "Scheda ritirata: non è più visibile e Taoleia non la usa." };
 }

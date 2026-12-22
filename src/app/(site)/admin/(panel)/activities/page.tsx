@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ActivityListFilters, listActivities, listCategories } from "@/server/admin/activities";
+import { ActivityListFilters, countActivityStatus, listActivities, listCategories } from "@/server/admin/activities";
 import { requireAdminPage } from "@/server/auth/guard";
 import { ButtonLink, EmptyState, inputClass, Notice, PageHeader } from "@/features/admin/ui";
 import { previewPlaceKinds } from "@/server/admin/classification";
@@ -15,9 +15,9 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/admin
     filters.sponsorship = undefined;
     if (filters.sort === "sponsorship") filters.sort = "name";
   }
-  const [{ items, total, pageSize }, categories, proposal] = await Promise.all([
+  const [{ items, total, pageSize }, categories, proposal, status] = await Promise.all([
     listActivities(filters, showSponsorship), listCategories(),
-    role === "admin" && sp.proponi === "1" ? previewPlaceKinds() : null,
+    role === "admin" && sp.proponi === "1" ? previewPlaceKinds() : null, countActivityStatus(),
   ]);
   const { q, category, sponsorship, sort, page, completeness, publication, classification } = filters;
   const pages = Math.max(1, Math.ceil(total / pageSize));
@@ -36,6 +36,20 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/admin
       {typeof sp.classificate === "string" && /^\d+$/.test(sp.classificate) &&
         <div className="mb-4"><Notice tone="success">{sp.classificate === "1" ? "Una attività classificata." : `${sp.classificate} attività classificate.`}</Notice></div>}
       {proposal && <KindProposals {...proposal} />}
+      <nav aria-label="Stato delle schede" className="mb-4 flex flex-wrap gap-2">
+        {([
+          ["Tutte", "/admin/activities", !publication && !completeness, status.drafts + status.published],
+          ["Da verificare (bozze)", "/admin/activities?publication=draft", publication === "draft" && !completeness, status.drafts],
+          ["Pubblicate", "/admin/activities?publication=published", publication === "published" && !completeness, status.published],
+          ["Pubblicate da completare", "/admin/activities?publication=published&completeness=incomplete", publication === "published" && completeness === "incomplete", null],
+        ] as const).map(([label, link, active, count]) => (
+          <Link key={link} href={link} aria-current={active ? "page" : undefined}
+            className={`rounded-full px-4 py-1.5 text-sm ring-1 ring-lagoon-900/15 ${active ? "bg-lagoon-900 text-sand-50" : "bg-white hover:bg-sand-50"}`}>
+            {label}{count !== null && <span className="ml-1 tabular-nums opacity-70">{count}</span>}
+          </Link>
+        ))}
+      </nav>
+      {publication === "draft" && <div className="mb-4"><Notice tone="info">Le bozze non sono visibili ai visitatori e Taoleia non le usa. Apri ogni scheda, controlla che i dati siano veri e premi “Pubblica”.</Notice></div>}
       <form className="mb-5 flex flex-wrap items-end gap-2" role="search">
         <label className="grid gap-1 text-sm">Cerca
           <input name="q" defaultValue={q} maxLength={200} placeholder="Nome o indirizzo" className={inputClass} />
@@ -70,6 +84,7 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/admin
           <select name="publication" defaultValue={publication ?? ""} className={inputClass}>
             <option value="">Tutte</option>
             <option value="draft">Solo bozze</option>
+            <option value="published">Solo pubblicate</option>
           </select>
         </label>
         <label className="grid gap-1 text-sm">Ordina per

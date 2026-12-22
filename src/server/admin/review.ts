@@ -4,9 +4,9 @@ import { z } from "zod";
 import { query, queryOne, type Tx } from "../db";
 import type { StaffSession } from "../auth/guard";
 import { isCommercialPlace, type PlaceAttributes, type PlaceKind } from "@/lib/place-kinds";
-import { hasVerifiedPayment } from "./sponsorship";
 import { ActivityPaymentError, readActivityImages, replaceActivityImages, requireActivityPayment } from "./activities";
 import { auditCollection, auditedTransaction } from "./audit";
+import { publishBlocker } from "./publishing";
 
 export const AuditId = z.string().regex(/^[1-9]\d{0,18}$/).refine((id) => id.length < 19 || id <= "9223372036854775807");
 
@@ -315,12 +315,6 @@ export async function verifyPendingPayment(actor: StaffSession, activityId: numb
   });
 }
 
-async function canPublishActivity(tx: Tx, id: number) {
-  const [activity] = await tx.query<{ kind: PlaceKind | null; attributes: PlaceAttributes }>(
-    "SELECT kind, attributes FROM activities WHERE id = $1 FOR UPDATE", [id],
-  );
-  return !activity || !isCommercialPlace(activity.kind, activity.attributes) || await hasVerifiedPayment(id, null, tx);
-}
 
 export async function reviewChanges(actor: StaffSession, ids: string[], decision: "approve" | "undo", bulk = false) {
   return auditedTransaction(actor, async (tx) => {
@@ -340,9 +334,10 @@ export async function reviewChanges(actor: StaffSession, ids: string[], decision
         );
       } else if (decision === "approve") {
         if (isNewActivity(entry)) {
-          if (!await canPublishActivity(tx, entry.entity_id)) {
+          const blocker = await publishBlocker(tx, entry.entity_id);
+          if (blocker) {
             if (bulk) continue;
-            throw new ReviewError("Verifica il pagamento prima di pubblicare l’attività commerciale.");
+            throw new ReviewError(blocker);
           }
           await tx.query("UPDATE activities SET published = true WHERE id = $1 AND NOT published", [entry.entity_id]);
         }
@@ -381,7 +376,8 @@ export async function listArchivedDrafts() {
 
 export async function publishArchivedDraft(actor: StaffSession, activityId: number) {
   return auditedTransaction(actor, async (tx) => {
-    if (!await canPublishActivity(tx, activityId)) throw new ReviewError("Verifica il pagamento prima di pubblicare l’attività commerciale.");
+    const blocker = await publishBlocker(tx, activityId);
+    if (blocker) throw new ReviewError(blocker);
     const rows = await tx.query(
       `UPDATE activities a SET published = true
         WHERE a.id = $1 AND NOT a.published AND EXISTS (

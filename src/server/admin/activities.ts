@@ -46,7 +46,7 @@ export const ActivityListFilters = z.object({
   sort: z.enum(["name", "category", "updated", "sponsorship"]).catch("name"),
   completeness: z.literal("incomplete").optional().catch(undefined),
   classification: z.literal("unclassified").optional().catch(undefined),
-  publication: z.literal("draft").optional().catch(undefined),
+  publication: z.enum(["draft", "published"]).optional().catch(undefined),
   page: z.coerce.number().int().min(1).max(100_000).catch(1),
 });
 type ListOptions = z.infer<typeof ActivityListFilters>;
@@ -66,7 +66,7 @@ export async function listActivities(opts: Partial<ListOptions>, showSponsorship
          ${showSponsorship ? "LEFT JOIN sponsorship s ON s.activity_id = a.id" : "CROSS JOIN (SELECT $1::date) AS calendar"}
         WHERE ($2 = '' OR a.name ILIKE $2 OR a.address ILIKE $2)
           AND ($3 = '' OR a.category = $3)
-          AND (NOT $11::boolean OR NOT a.published)
+          AND ($11::text IS NULL OR a.published = ($11 = 'published'))
           AND (NOT $12::boolean OR a.kind IS NULL)
           ${showSponsorship ? `AND ($4::text IS NULL
             OR ($4 = 'active' AND s.active_until IS NOT NULL)
@@ -96,11 +96,11 @@ export async function listActivities(opts: Partial<ListOptions>, showSponsorship
                      ORDER BY t.language_code) AS translations
          FROM candidates e JOIN activities a ON a.id = e.id
      ), scored AS (
-       SELECT checks.*, ((image IS NOT NULL)::int + has_coordinates::int + has_description::int + has_audio::int +
+       SELECT checks.*, ((image IS NOT NULL)::int + has_coordinates::int + (has_description OR has_audio)::int +
               has_kind::int + has_hours::int + (cardinality(translations) = cardinality($9::text[]))::int) AS completeness
          FROM checks
      ), filtered AS (
-       SELECT * FROM scored WHERE NOT $8::boolean OR completeness < 7
+       SELECT * FROM scored WHERE NOT $8::boolean OR completeness < 6
      ), items AS (
        SELECT * FROM filtered ORDER BY position LIMIT $5 OFFSET CASE WHEN $8::boolean THEN $6::int ELSE 0 END
      )
@@ -108,9 +108,17 @@ export async function listActivities(opts: Partial<ListOptions>, showSponsorship
             CASE WHEN $8::boolean THEN (SELECT count(*)::int FROM filtered)
                  ELSE (SELECT count(*)::int FROM eligible) END AS total`,
     [dateInRome(), opts.q ? `%${opts.q}%` : "", opts.category ?? "", sponsorship ?? null, PAGE_SIZE,
-      (page - 1) * PAGE_SIZE, EXPIRY_WINDOW_DAYS, opts.completeness === "incomplete", translationLanguages, withoutHours, opts.publication === "draft", opts.classification === "unclassified"],
+      (page - 1) * PAGE_SIZE, EXPIRY_WINDOW_DAYS, opts.completeness === "incomplete", translationLanguages, withoutHours, opts.publication ?? null, opts.classification === "unclassified"],
   );
   return { items: result?.items ?? [], total: result?.total ?? 0, pageSize: PAGE_SIZE };
+}
+
+/** How many cards are live and how many are drafts waiting for an operator. */
+export async function countActivityStatus() {
+  const row = await queryOne<{ drafts: number; published: number }>(
+    "SELECT count(*) FILTER (WHERE NOT published)::int AS drafts, count(*) FILTER (WHERE published)::int AS published FROM activities",
+  );
+  return row ?? { drafts: 0, published: 0 };
 }
 
 export function listActivityChoices() {
@@ -159,10 +167,11 @@ export async function duplicateActivity(id: number, actor: AdminSession, payment
     const [original] = await tx.query<Classification>("SELECT kind, attributes FROM activities WHERE id = $1 FOR SHARE", [id]);
     if (!original) throw new ActivityPaymentError("Attività non trovata.");
     await requireActivityPayment(tx, null, { ...original, kind: PlaceKindSchema.safeParse(original.kind).data ?? null }, null, payment);
+    // Every new card, copies included, starts as a draft: an operator checks it and publishes it.
     const [copy] = await tx.query<{ id: number }>(
       `INSERT INTO activities (name, ${columns.join(", ")}, published)
        SELECT left(name, 247) || ' (copia)', ${columns.join(", ")},
-              current_setting('taoleia.actor_role', true) IS DISTINCT FROM 'editor'
+              false
          FROM activities WHERE id = $1 FOR SHARE
        RETURNING id`,
       [id],
@@ -207,7 +216,7 @@ export const ActivityInput = z.object({
   category: optionalText.refine((v) => !v || v.length <= 100, "Categoria troppo lunga"),
   email: z
     .union([z.literal(""), z.email("Email non valida")])
-    .optional()
+    .nullish()
     .transform((v) => v || null),
   address: optionalText,
   phone_number: optionalText.refine((v) => !v || v.length <= 50, "Telefono troppo lungo"),
@@ -340,10 +349,11 @@ export async function saveActivity(id: number | null, input: ActivityInput, acto
     if (id !== null && !previous) throw new Error("not_found");
     await requireActivityPayment(tx, id, input, previous ?? null, payment);
     if (id === null) {
+      // New cards always start as drafts, whoever creates them.
       const rows = await tx.query<{ id: number }>(
         `INSERT INTO activities (${allColumns.join(", ")}, published)
          VALUES (${allColumns.map((_, i) => `$${i + 1}`).join(", ")},
-                 current_setting('taoleia.actor_role', true) IS DISTINCT FROM 'editor') RETURNING id`,
+                 false) RETURNING id`,
         values,
       );
       activityId = rows[0]!.id;
