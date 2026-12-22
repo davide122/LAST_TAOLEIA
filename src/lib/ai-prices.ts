@@ -14,6 +14,8 @@ export const OPENAI_PRICES: Record<string, TokenPrice> = {
   "gpt-4.1-nano": { input: 0.1, cached: 0.025, output: 0.4 },
   "gpt-4o": { input: 2.5, cached: 1.25, output: 10 },
   "gpt-4o-mini": { input: 0.15, cached: 0.075, output: 0.6 },
+  // Third-party price lists (Dec 2026); cached rate assumed at a quarter of input.
+  "gpt-6-luna": { input: 0.1, cached: 0.025, output: 0.5 },
 };
 
 /** Price of a model, matching dated snapshots ("gpt-4.1-mini-2025-04-14") to their family. */
