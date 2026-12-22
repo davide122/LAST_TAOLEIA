@@ -144,7 +144,8 @@ export function visitorEmail(booking: BookingForEmail, outcome: VisitorOutcome):
     if (booking.decline_message) rows.push([copy.message, booking.decline_message]);
     if (booking.alternative_time) rows.push([copy.alternative, booking.alternative_time]);
   }
-  if (outcome === "declined" || outcome === "waiting") {
+  // The venue phone is always there: a request is not a booking, the visitor may need to call.
+  {
     if (booking.venue_phone) {
       rows.push([copy.phone, booking.venue_phone]);
       const number = booking.venue_phone.replace(/[^+\d]/g, "");

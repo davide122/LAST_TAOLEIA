@@ -81,6 +81,24 @@ export function getReservableActivity(activityId: number, lang: Lang) {
   );
 }
 
+/** What a visitor needs before sending a request: the venue phone and its booking rules. Public data only. */
+export async function getBookingInfo(activityId: number) {
+  const row = await queryOne<{ phone: string | null; attributes: Record<string, unknown> }>(
+    `SELECT COALESCE(NULLIF(a.attributes->>'booking_phone', ''), a.phone_number) AS phone, a.attributes
+       FROM activities a WHERE a.id = $1 AND ${reservable}`,
+    [activityId],
+  );
+  if (!row) return null;
+  const { booking_max_party_size: maxParty, booking_earliest_time: earliest, booking_latest_time: latest, booking_notice_hours: notice } = row.attributes;
+  return {
+    phone: row.phone?.trim() || null,
+    maxParty: typeof maxParty === "number" ? maxParty : null,
+    earliest: typeof earliest === "string" ? earliest : null,
+    latest: typeof latest === "string" ? latest : null,
+    noticeHours: typeof notice === "number" ? notice : null,
+  };
+}
+
 export async function getBookingAvailability(activityId: number, date: string) {
   const activity = await queryOne(`SELECT a.id FROM activities a WHERE a.id = $1 AND ${reservable}`, [activityId]);
   if (!activity) return null;

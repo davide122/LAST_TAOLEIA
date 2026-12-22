@@ -120,7 +120,7 @@ describe("partner authorization and tenancy", () => {
     expect(await created.json()).toEqual({ ok: true, emailDelivered: true });
     expect(sendMail).toHaveBeenCalledTimes(2);
     expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ to: "venue@example.test", subject: expect.stringContaining("Nuova richiesta") }));
-    expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ text: expect.stringContaining("awaiting confirmation") }));
+    expect(sendMail).toHaveBeenCalledWith(expect.objectContaining({ text: expect.stringContaining("this is not a booking yet") }));
     expect((await post(input)).status).toBe(200);
     expect(sendMail).toHaveBeenCalledTimes(2);
   });

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { BOOKING_RESTRICTIONS } from "@/lib/i18n";
 import { EntityId } from "@/server/admin/validation";
 import { BookingDate, BookingInput } from "@/server/bookings/input";
-import { createBooking, getBookingAvailability } from "@/server/bookings/repository";
+import { createBooking, getBookingAvailability, getBookingInfo } from "@/server/bookings/repository";
 import { emailBookingReceived } from "@/server/bookings/email";
 import { scheduleBookingFollowups } from "@/server/bookings/followups";
 import { clientIp, isSameOrigin, rateLimit } from "@/server/rate-limit";
@@ -37,6 +37,13 @@ async function readJson(req: Request): Promise<unknown> {
 
 export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
+  if (!params.has("date")) {
+    // Venue phone and booking rules, shown on the form before anything is sent.
+    const id = z.coerce.number().pipe(EntityId).safeParse(params.get("activityId"));
+    const info = id.success ? await getBookingInfo(id.data) : null;
+    return info ? Response.json(info, { headers: { "Cache-Control": "public, max-age=60, s-maxage=300" } })
+      : Response.json({ error: "unavailable" }, { status: 404, headers: { "Cache-Control": "no-store" } });
+  }
   const input = z.object({ activityId: z.coerce.number().pipe(EntityId), date: BookingDate })
     .safeParse(Object.fromEntries(params));
   const headers = { "Cache-Control": "no-store" };
