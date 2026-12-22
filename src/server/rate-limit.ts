@@ -16,8 +16,12 @@ let lastSweep = Date.now();
 export type RateLimitRule = { limit: number; windowMs: number };
 
 export const RULES = {
-  chat: { limit: 20, windowMs: 60_000 },
-  tts: { limit: 60, windowMs: 60_000 }, // replies are spoken sentence by sentence
+  chat: { limit: 20, windowMs: 60_000 }, // per conversation
+  // A totem, a hotel lobby or the town's public Wi-Fi put many visitors behind one IP:
+  // the per-IP ceilings only stop abuse, they must never block a busy info point.
+  chatPerIp: { limit: 150, windowMs: 60_000 },
+  tts: { limit: 180, windowMs: 60_000 }, // replies are spoken sentence by sentence
+  bookingsPerIp: { limit: 30, windowMs: 15 * 60_000 },
   login: { limit: 5, windowMs: 15 * 60_000 },
 } satisfies Record<string, RateLimitRule>;
 

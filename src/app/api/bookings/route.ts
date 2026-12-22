@@ -5,7 +5,7 @@ import { BookingDate, BookingInput } from "@/server/bookings/input";
 import { createBooking, getBookingAvailability, getBookingInfo } from "@/server/bookings/repository";
 import { emailBookingReceived } from "@/server/bookings/email";
 import { scheduleBookingFollowups } from "@/server/bookings/followups";
-import { clientIp, isSameOrigin, rateLimit } from "@/server/rate-limit";
+import { clientIp, isSameOrigin, rateLimit, RULES } from "@/server/rate-limit";
 
 export const maxDuration = 30;
 
@@ -58,11 +58,15 @@ export async function POST(req: Request) {
   const origin = req.headers.get("origin");
   const protocol = req.headers.get("x-forwarded-proto") ?? new URL(req.url).protocol.slice(0, -1);
   if (!isSameOrigin(req) || new URL(origin!).protocol !== `${protocol}:`) return Response.json({ error: "forbidden" }, { status: 403 });
-  const limit = rateLimit(`bookings:${clientIp(req)}`, { limit: 5, windowMs: 15 * 60_000 });
+  const body: unknown = await readJson(req);
+  const ip = clientIp(req);
+  // Per visitor e-mail (5 requests in 15 minutes) and a looser ceiling per IP (shared Wi-Fi).
+  const email = body && typeof body === "object" && "email" in body && typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const perVisitor = rateLimit(`bookings:${ip}:${email}`, { limit: 5, windowMs: 15 * 60_000 });
+  const limit = perVisitor.ok ? rateLimit(`bookings-ip:${ip}`, RULES.bookingsPerIp) : perVisitor;
   if (!limit.ok) {
     return Response.json({ error: "rate_limited" }, { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } });
   }
-  const body: unknown = await readJson(req);
   if (body && typeof body === "object" && "website" in body && body.website) {
     return Response.json({ ok: true }, { status: 201 });
   }

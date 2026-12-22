@@ -718,3 +718,12 @@ export const SHARE: Record<Lang, ShareCopy> = {
   es: { share: "Compartir", copy: "Copiar enlace", copied: "Enlace copiado", manual: "Selecciona y copia el enlace.", email: "Correo", text: (t) => `${t} — descubierto con Taoleia, la guía de voz de Taormina` },
   de: { share: "Teilen", copy: "Link kopieren", copied: "Link kopiert", manual: "Wähle den Link aus und kopiere ihn.", email: "E-Mail", text: (t) => `${t} — entdeckt mit Taoleia, dem Sprachguide für Taormina` },
 };
+
+/** Totem: booking requests continue on the visitor's own phone. */
+export const KIOSK_HANDOFF: Record<Lang, { title: string; body: string; privacy: string }> = {
+  it: { title: "Continua sul tuo telefono", body: "Inquadra il codice con la fotocamera per inviare la richiesta di prenotazione dal tuo telefono.", privacy: "Per la tua privacy, i dati personali non si inseriscono su questo schermo." },
+  en: { title: "Continue on your phone", body: "Scan the code with your camera to send the booking request from your own phone.", privacy: "For your privacy, personal details are never entered on this screen." },
+  fr: { title: "Continuez sur votre téléphone", body: "Scannez le code avec l’appareil photo pour envoyer la demande de réservation depuis votre téléphone.", privacy: "Pour votre vie privée, aucune donnée personnelle n’est saisie sur cet écran." },
+  es: { title: "Continúa en tu teléfono", body: "Escanea el código con la cámara para enviar la solicitud de reserva desde tu teléfono.", privacy: "Por tu privacidad, los datos personales no se introducen en esta pantalla." },
+  de: { title: "Weiter auf deinem Handy", body: "Scanne den Code mit der Kamera, um die Reservierungsanfrage von deinem Handy zu senden.", privacy: "Zum Schutz deiner Daten werden auf diesem Bildschirm keine persönlichen Angaben eingegeben." },
+};

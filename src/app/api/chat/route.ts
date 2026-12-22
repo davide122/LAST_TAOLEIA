@@ -32,7 +32,12 @@ export async function POST(req: Request) {
   const parsed = Body.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return sse([{ type: "error", code: "bad_request" }, { type: "done" }]);
 
-  const limit = await rateLimitGlobal(`chat:${clientIp(req)}`, RULES.chat);
+  const ip = clientIp(req);
+  const [perConversation, perIp] = await Promise.all([
+    rateLimitGlobal(`chat:${ip}:${parsed.data.sessionId ?? "new"}`, RULES.chat),
+    rateLimitGlobal(`chat-ip:${ip}`, RULES.chatPerIp),
+  ]);
+  const limit = perConversation.ok ? perIp : perConversation;
   if (!limit.ok) return sse([{ type: "error", code: "rate_limited" }, { type: "done" }]);
 
   const { message } = parsed.data;

@@ -8,6 +8,7 @@ import { ServiceWorker, useOnline } from "../pwa/ServiceWorker";
 import { useLocalSetting } from "@/lib/use-local-setting";
 import { ActivityCardView } from "./ActivityCardView";
 import { BookingForm } from "../booking/BookingForm";
+import { KioskHandoff } from "../booking/KioskHandoff";
 import { ItineraryCard } from "../itinerary/ItineraryCard";
 import { Composer } from "./Composer";
 import { LanguageGate } from "./LanguagePicker";
@@ -263,7 +264,8 @@ export function TaoleiaApp({ kiosk = false, source }: { kiosk?: boolean; source?
                   </p>
                 ) : (
                   <div key={m.id} ref={lastId === m.id ? bookingRef : undefined} className="overflow-hidden rounded-3xl bg-sand-50 p-1 shadow-xl shadow-black/20 animate-[cardIn_.45s_cubic-bezier(.2,.8,.2,1)]">
-                    <BookingForm activityId={m.activityId} activityName={m.activityName} lang={lang} onDone={(result) => chat.markBookingDone(m.id, result)} />
+                    {kiosk ? <KioskHandoff activityId={m.activityId} activityName={m.activityName} lang={lang} />
+                    : <BookingForm activityId={m.activityId} activityName={m.activityName} lang={lang} onDone={(result) => chat.markBookingDone(m.id, result)} />}
                   </div>
                 );
               }
