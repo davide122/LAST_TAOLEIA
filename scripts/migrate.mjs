@@ -4,6 +4,7 @@
  *
  *   npm run db:migrate              dry run: applies pending migrations, then rolls back
  *   npm run db:migrate -- --apply   backup to ~/LAST_TAOLEIA_backups, then apply for real
+ *   npm run db:migrate -- --backup-only   just the verified backup
  *
  * Reads DATABASE_URL from the environment (npm script loads .env.local).
  * Applies db/migrations/*.sql in name order, each in its own transaction,
@@ -18,6 +19,8 @@ import zlib from "node:zlib";
 import pg from "pg";
 
 const apply = process.argv.includes("--apply");
+// Only the verified, read-only backup: no migration is applied or tried.
+const backupOnly = process.argv.includes("--backup-only");
 // Configuration tables a migration may seed with default rows. Everything else is data.
 const SEEDABLE = new Set(["app_settings", "schema_migrations"]);
 const url = process.env.DATABASE_URL;
@@ -36,7 +39,7 @@ const files = fs.readdirSync(dir).filter((f) => /^\d+_.+\.sql$/.test(f)).sort();
 
 await client.connect();
 const host = new URL(url).hostname;
-console.log(`${apply ? "APPLY" : "DRY RUN"} on ${host}`);
+console.log(`${backupOnly ? "BACKUP" : apply ? "APPLY" : "DRY RUN"} on ${host}`);
 
 // A dry run must not change anything, not even create the bookkeeping table.
 if (apply) {
@@ -45,7 +48,7 @@ if (apply) {
 const hasLedger = (await client.query(`SELECT to_regclass('public.schema_migrations') AS t`)).rows[0].t !== null;
 const done = new Set(hasLedger ? (await client.query(`SELECT name FROM schema_migrations`)).rows.map((r) => r.name) : []);
 const pending = files.filter((f) => !done.has(f));
-if (pending.length === 0) {
+if (pending.length === 0 && !backupOnly) {
   console.log("Nothing to do: all migrations are applied.");
   await client.end();
   process.exit(0);
@@ -60,7 +63,7 @@ const counts = async () => {
   return out;
 };
 
-if (apply) {
+if (apply || backupOnly) {
   await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   const backup = { created_at: new Date().toISOString(), host, tables: {} };
   for (const t of await tables()) {
@@ -75,6 +78,10 @@ if (apply) {
   const check = JSON.parse(zlib.gunzipSync(fs.readFileSync(file)));
   const rows = Object.values(check.tables).reduce((n, t) => n + t.rows.length, 0);
   console.log(`Backup verified: ${file} (${Object.keys(check.tables).length} tables, ${rows} rows)`);
+  if (backupOnly) {
+    await client.end();
+    process.exit(0);
+  }
 }
 
 // A dry run plays every pending migration in order inside ONE transaction (later

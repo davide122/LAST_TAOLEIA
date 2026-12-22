@@ -2,7 +2,7 @@ import "server-only";
 import { z } from "zod";
 import type { Lang } from "@/lib/i18n";
 import type { ActivityCard, VisitorItinerary } from "@/lib/types";
-import { openAiConfig } from "../env";
+import { modelParams, openAiConfig } from "../env";
 import { searchActivity, suggestPlaces } from "../activities/search";
 import { getPublishedItinerary, suggestItineraries } from "../itineraries/public";
 import { getReservableActivity } from "../bookings/repository";
@@ -282,8 +282,8 @@ async function streamOnce(opts: {
         input: opts.input,
         tools: TOOLS,
         tool_choice: opts.allowTools ? "auto" : "none",
-        // Lower than the default 1: fewer invented details, the voice stays natural.
-        temperature: 0.5,
+        // gpt-4.x: temperature 0.5 (fewer invented details); newer models: minimal reasoning.
+        ...modelParams(opts.model),
         // Same long prefix (tools + instructions) on every turn: a stable key keeps requests on
         // the servers that already hold it in cache, so the model starts answering sooner.
         prompt_cache_key: "taoleia-chat",

@@ -1,7 +1,7 @@
 import "server-only";
 import type { Lang } from "@/lib/i18n";
 import type { ActivityCard } from "@/lib/types";
-import { openAiConfig } from "../env";
+import { modelParams, openAiConfig } from "../env";
 import { recordOpenAi, type OpenAiUsage } from "../usage";
 
 /**
@@ -76,7 +76,7 @@ export async function streamCardIntro(opts: {
         input: [{ role: "user", content: cardFacts(opts.card) }],
         stream: true,
         store: false,
-        temperature: 0.5,
+        ...modelParams(model),
         max_output_tokens: 120,
       }),
       signal: controller.signal,

@@ -27,6 +27,17 @@ export function authSecret(): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
+/**
+ * Sampling parameters per model family. gpt-4.x takes a temperature; newer models
+ * reason before answering, which we keep at the minimum for a spoken, fast reply.
+ */
+export function modelParams(model: string): Record<string, unknown> {
+  if (/^gpt-4/.test(model)) return { temperature: 0.5 };
+  const effort = process.env.OPENAI_REASONING_EFFORT?.trim() || (/sol|astra|pro/.test(model) ? "low" : "none");
+  const verbosity = process.env.OPENAI_VERBOSITY?.trim() || "medium";
+  return { reasoning: { effort }, text: { verbosity } };
+}
+
 export function openAiConfig() {
   return {
     apiKey: read("OPENAI_API_KEY", nonEmpty, process.env.OPENAI_API_KEY),
