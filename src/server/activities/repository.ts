@@ -112,6 +112,7 @@ export async function findByPatterns(lang: Lang, patterns: string[]): Promise<Ac
      WHERE a.published AND (COALESCE(NULLIF(t.name, ''), a.name) ILIKE ANY($2)
         OR a.name ILIKE ANY($2)
         OR COALESCE(NULLIF(t.description, ''), a.description) ILIKE ANY($2)
+        OR COALESCE(NULLIF(t.audio_guide_text, ''), a.audio_guide_text) ILIKE ANY($2)
         OR COALESCE(a.category, '')    ILIKE ANY($2)
         OR COALESCE(a.offers, '')      ILIKE ANY($2)
         OR COALESCE(a.specialties, '') ILIKE ANY($2)

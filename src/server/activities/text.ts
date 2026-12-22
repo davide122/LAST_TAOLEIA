@@ -66,12 +66,13 @@ export function detectTopic(words: string[]): Topic {
   return null;
 }
 
-export type Scorable = { name: string | null; description: string | null; category: string | null };
+export type Scorable = { name: string | null; description: string | null; category: string | null; audio_guide_text?: string | null };
 
 export function scoreActivity(a: Scorable, query: string, tokens: string[], categoryHint?: string | null): number {
   const q = normalize(query);
   const name = normalize(a.name);
-  const desc = normalize(a.description);
+  // Editorial pages have no description: their text is the audio guide.
+  const desc = normalize(a.description || a.audio_guide_text);
   const cat = normalize(a.category);
   const hint = categoryHint ? normalize(categoryHint) : "";
 
@@ -82,12 +83,20 @@ export function scoreActivity(a: Scorable, query: string, tokens: string[], cate
     if (name.includes(q)) score += 70;
     if (desc.includes(q)) score += 35;
     if (cat.includes(q)) score += 25;
+    // The request is one of the card's own category labels ("Miti e Leggende", "Spiagge"):
+    // the editors filed this card exactly for it.
+    const labels = cat.split(/\s*[,;/]\s*|\s+-\s+/).map((l) => l.trim()).filter(Boolean);
+    if (labels.includes(q)) score += 80;
+    else if (q.length >= 5 && labels.some((l) => new RegExp(`(^|\\s)${q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(\\s|$)`).test(l))) score += 45;
   }
-  if (tokens.length > 0 && tokens.every((t) => name.includes(t))) score += 45;
+  // A token also matches its Italian singular/plural at the start of a word ("miti" ~ "mito").
+  const has = (text: string, t: string) => text.includes(t) || (t.length >= 4 && /[aeio]$/.test(t)
+    && new RegExp(`(^|[^a-z0-9])${t.slice(0, -1)}[aeio]([^a-z0-9]|$)`).test(text));
+  if (tokens.length > 0 && tokens.every((t) => has(name, t))) score += 45;
   for (const t of tokens) {
-    if (name.includes(t)) score += 18;
-    else if (desc.includes(t)) score += 8;
-    else if (cat.includes(t)) score += 10;
+    if (has(name, t)) score += 18;
+    else if (has(desc, t)) score += 8;
+    else if (has(cat, t)) score += 10;
   }
   if (hint && cat.includes(hint)) score += 12;
   return score;

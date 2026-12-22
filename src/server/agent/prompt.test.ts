@@ -34,3 +34,15 @@ describe("speakable", () => {
     expect(speakable("Vuoi vedere le _spiagge_ o i *musei*?")).toBe("Vuoi vedere le spiagge o i  musei ?");
   });
 });
+
+describe("truthfulness rules", () => {
+  it("forbids places from memory and invented legends, and grounds locations", async () => {
+    const { buildInstructions } = await import("./prompt");
+    const text = buildInstructions("it", "now");
+    expect(text).not.toMatch(/yours to tell/);
+    expect(text).toMatch(/Never name a place from your own memory/);
+    expect(text).toMatch(/Never invent legends/);
+    expect(text).toMatch(/use only its "where"/);
+    expect(text).toMatch(/sabbia, ciottoli o scogli/);
+  });
+});

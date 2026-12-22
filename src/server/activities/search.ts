@@ -20,7 +20,7 @@ import {
   type Topic,
 } from "./text";
 
-type PlaceOption = { id: number; name: string; category: string | null; short_hint: string | null; availability: Availability; reservable: boolean };
+type PlaceOption = { id: number; name: string; category: string | null; where: string | null; short_hint: string | null; availability: Availability; reservable: boolean };
 
 export type SearchResult =
   | { status: "found"; card: ActivityCard }
@@ -171,9 +171,11 @@ async function rankOptions(
         id: row.id,
         name: row.name,
         category: row.category,
+        // The model must never guess where a place is: it gets the address and nothing else.
+        where: row.address?.replace(/\s+/g, " ").trim().slice(0, 80) || null,
         reservable: row.reservable === true,
         availability,
-        short_hint: row.description?.replace(/\s+/g, " ").trim().slice(0, 120) || null,
+        short_hint: (row.description || row.audio_guide_text)?.replace(/\s+/g, " ").trim().slice(0, 160) || null,
       });
     }
     start = end;
@@ -192,5 +194,12 @@ function scoreCandidate(row: ActivityCandidate, query: string, tokens: string[],
 }
 
 function queryPatterns(cleaned: string, tokens: string[]): string[] {
-  return [...new Set([cleaned, ...tokens])].map((term) => `%${term}%`);
+  const patterns = [...new Set([cleaned, ...tokens])].map((term) => `%${term}%`);
+  // Italian singular and plural ("miti" finds "Mito", "leggende" finds "leggenda"):
+  // also match the word's stem, but only at the start of a word.
+  for (const token of tokens) {
+    const stem = token.length >= 4 && /[aeio]$/.test(token) ? token.slice(0, -1) : null;
+    if (stem) patterns.push(`${stem}%`, `% ${stem}%`);
+  }
+  return [...new Set(patterns)];
 }

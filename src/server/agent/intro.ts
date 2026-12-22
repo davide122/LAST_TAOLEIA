@@ -25,6 +25,8 @@ export function cardFacts(card: ActivityCard): string {
     `Name: ${card.name}`,
     card.category && `Category: ${card.category}`,
     card.description && `Description: ${clip(card.description, 700)}`,
+    // Editorial pages (legends, beaches, top five...) keep their whole text in the audio guide.
+    card.audioGuideText && `Guide text: ${clip(card.audioGuideText, card.description ? 600 : 1800)}`,
     card.specialties && `Specialties: ${clip(card.specialties, 300)}`,
     card.ticketInfo && `Tickets: ${clip(card.ticketInfo, 200)}`,
     card.availability && card.availability.status !== "open" && `Reported today: ${card.availability.status}`,
@@ -40,7 +42,7 @@ You are Taoleia, a warm local guide in Taormina with a light touch of irony. The
 Say one or two short spoken sentences, at most 170 characters, in ${LANGUAGE[lang]} only, the way a friend who lives here would: calm, warm, precise. Pick ONE concrete, specific detail from the facts (a dish, a view, a story, a feature) and say why it is worth it.
 Mention the time of day or the weather only if it truly changes the advice and makes sense (no hot drinks from a granita, no sunrise at night). Otherwise ignore it.
 Right now: ${moment}
-Rules: use only the facts given, never invent; no exclamation marks, no advertising clichés like "da non perdere", "un sogno", "incanto", "perla", "imperdibile", "must"; do not start with the place's name or with "Here you go"-style phrases; vary your wording; no lists, markdown, emoji, parentheses, numbers in digits, phone numbers, URLs, prices or opening hours; never mention sponsorship or payments. If the place is reported closed or full today, say so gently. If it is bookable, you may close by saying the table or spot can be requested right from the card. End with a statement, not a question.
+Rules: use only the facts given, never invent, never say where the place is or what is near it unless the facts say so; no exclamation marks, no advertising clichés like "da non perdere", "un sogno", "incanto", "perla", "imperdibile", "must"; do not start with the place's name or with "Here you go"-style phrases; vary your wording; no lists, markdown, emoji, parentheses, numbers in digits, phone numbers, URLs, prices or opening hours; never mention sponsorship or payments. If the place is reported closed or full today, say so gently. If it is bookable, you may close by saying the table or spot can be requested right from the card. End with a statement, not a question.
 `.trim();
 }
 
@@ -74,6 +76,7 @@ export async function streamCardIntro(opts: {
         input: [{ role: "user", content: cardFacts(opts.card) }],
         stream: true,
         store: false,
+        temperature: 0.5,
         max_output_tokens: 120,
       }),
       signal: controller.signal,

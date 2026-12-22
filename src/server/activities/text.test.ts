@@ -70,3 +70,21 @@ describe("pin versus camera", () => {
     expect(latLngFromMapsUrl("https://www.google.it/maps/place/X/@37.80,15.20,17z/data=!3d37.8521!4d15.2859")).toEqual([37.8521, 15.2859]);
   });
 });
+
+describe("Italian singular and plural", () => {
+  it("scores a place named in the singular for a plural request", async () => {
+    const { scoreActivity } = await import("./text");
+    const card = { name: "Il Mito di Taormina", description: "Una leggenda antica", category: null };
+    expect(scoreActivity(card, "miti e leggende", ["miti", "leggende"])).toBeGreaterThan(25);
+    expect(scoreActivity(card, "limiti", ["limiti"])).toBe(0);
+  });
+});
+
+describe("category labels", () => {
+  it("finds an editorial card filed under the requested label", async () => {
+    const { scoreActivity } = await import("./text");
+    const card = { name: "Il Mito di Taormina", description: null, category: "Itinerari Storici, Ispirazione, Miti e Leggende" };
+    expect(scoreActivity(card, "miti e leggende", ["miti", "leggende"])).toBeGreaterThanOrEqual(70);
+    expect(scoreActivity(card, "leggende", ["leggende"])).toBeGreaterThanOrEqual(70);
+  });
+});

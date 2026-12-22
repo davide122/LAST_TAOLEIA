@@ -143,7 +143,7 @@ describe("runAgentTurn", () => {
     expect(second?.body.previous_response_id).toBe("resp_suggest");
     const input = second?.body.input as { output: string }[];
     expect(JSON.parse(input[0]!.output)).toEqual({
-      options: [{ id: 3, name: "Ristorante Le Naumachie", category: "Ristoranti", short_hint: "Cucina siciliana nel centro storico.",
+      options: [{ id: 3, name: "Ristorante Le Naumachie", category: "Ristoranti", where: "Via Naumachie", short_hint: "Cucina siciliana nel centro storico.",
         reservable: true, availability: { status: "open" } }],
     });
   });
